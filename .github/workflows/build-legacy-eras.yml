@@ -51,7 +51,14 @@ jobs:
         run: |
           $refRoot = Join-Path $env:USERPROFILE ".nuget\packages\microsoft.netframework.referenceassemblies.net35\1.0.3\build"
           Write-Host "Using Net35RefRoot: $refRoot (exists: $(Test-Path $refRoot))"
-          msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Build /p:Configuration=Release /p:Platform=AnyCPU "/p:Net35RefRoot=$refRoot"
+          $out = & msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Build /p:Configuration=Release /p:Platform=AnyCPU "/p:Net35RefRoot=$refRoot" /nologo 2>&1
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) {
+            $errLines = $out | Where-Object { $_ -match "error |MSB\d+|CS\d+|MC\d+|NU\d+|NETSDK\d+" } | Select-Object -First 15
+            foreach ($e in $errLines) { Write-Host "::error::$e" }
+            exit $code
+          }
 
       - name: Package & Verify Bare-Win7 Dual-CLR Config
         shell: pwsh
