@@ -1,6 +1,6 @@
-CC      ?= i686-w64-mingw32-gcc
-WINDRES ?= i686-w64-mingw32-windres
-HOST_CC ?= gcc
+MINGW_CC ?= i686-w64-mingw32-gcc
+WINDRES  ?= i686-w64-mingw32-windres
+HOST_CC  ?= gcc
 
 CFLAGS  = -std=c99 -Os -Wall -Wextra -march=i586 -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0500 -D_WIN32_IE=0x0500
 LDFLAGS = -mwindows -s -static-libgcc
@@ -19,7 +19,7 @@ dist/resource.o: src/resource.rc src/resource.h assets/AppIcon.ico | dist
 	$(WINDRES) -I . -I src -O coff -i src/resource.rc -o dist/resource.o
 
 $(OUT): src/main.c src/havoc_core.c src/havoc_core.h src/resource.h dist/resource.o | dist
-	$(CC) $(CFLAGS) src/main.c src/havoc_core.c dist/resource.o $(LDFLAGS) $(LIBS) -o $(OUT)
+	$(MINGW_CC) $(CFLAGS) src/main.c src/havoc_core.c dist/resource.o $(LDFLAGS) $(LIBS) -o $(OUT)
 
 test: src/havoc_core.c src/havoc_core.h tests/test_core.c
 	$(HOST_CC) -std=c99 -Wall -Wextra -Werror -O2 src/havoc_core.c tests/test_core.c -o dist_test_core
