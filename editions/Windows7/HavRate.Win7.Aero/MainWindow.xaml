@@ -56,19 +56,6 @@
                             FontWeight="SemiBold"
                             Foreground="#0F2C59"
                             VerticalAlignment="Center" />
-                        <Border
-                            Background="#55FFFFFF"
-                            BorderBrush="#887DA6CF"
-                            BorderThickness="1"
-                            CornerRadius="2"
-                            Padding="7,1"
-                            Margin="10,0,0,0"
-                            VerticalAlignment="Center">
-                            <TextBlock
-                                Text="Windows Aero"
-                                FontSize="11"
-                                Foreground="#1B4D89" />
-                        </Border>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -220,7 +207,7 @@
                 <TextBlock
                     x:Name="StatusRightText"
                     Grid.Column="1"
-                    Text="Windows Vista / 7 · Aero"
+                    Text="本地离线"
                     FontSize="11.5"
                     Foreground="#597494"
                     VerticalAlignment="Center" />

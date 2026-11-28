@@ -35,7 +35,7 @@
         DisplayName="哈夫币折算器"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png"
-        Description="哈夫币折算器 Windows 10 原生 UWP 版（Fluent 1.0 / MDL2）"
+        Description="哈夫币折算器 — 纯本地离线三角洲行动哈夫币折算工具"
         BackgroundColor="#0078D7">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png">
           <uap:ShowNameOnTiles>

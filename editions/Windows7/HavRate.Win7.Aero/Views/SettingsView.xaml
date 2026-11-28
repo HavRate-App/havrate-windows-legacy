@@ -173,7 +173,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- 4. 关于（含时代铭牌） -->
+            <!-- 4. 关于 -->
             <Border Style="{StaticResource AeroCardStyle}">
                 <StackPanel>
                     <Border Background="{StaticResource AeroCardHeaderBrush}" BorderBrush="{StaticResource AeroDividerBrush}" BorderThickness="0,0,0,1" Padding="14,8" CornerRadius="2,2,0,0">
@@ -190,12 +190,6 @@
 
                         <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,10" />
 
-                        <Grid Margin="0,0,0,7">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="时代规范与技术栈" />
-                            <TextBlock Grid.Column="1" Text="Windows Vista / 7 · Windows Aero / WPF .NET 3.5 (Win7 原生预装)" FontWeight="SemiBold" Foreground="#1B6EC2" />
-                        </Grid>
-
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock Text="运行架构" />
@@ -204,7 +198,7 @@
 
                         <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,10" />
 
-                        <TextBlock Text="纯本地离线运行，零第三方运行库依赖，不联网、不收集任何个人数据。" FontSize="12" Foreground="{StaticResource AeroTextSecondaryBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="所有折算均在本机离线完成，不联网、不收集任何个人数据。历史记录与偏好设置仅保存在本机。" FontSize="12" Foreground="{StaticResource AeroTextSecondaryBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="天空属于哈夫克！" FontSize="12" Foreground="{StaticResource AeroTextMutedBrush}" Margin="0,4,0,0" />
                     </StackPanel>
                 </StackPanel>

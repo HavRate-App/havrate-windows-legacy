@@ -854,12 +854,9 @@ static void show_about_dialog(void) {
     u8_to_w("关于哈夫币折算器", title, 64);
     u8_to_w(
         "哈夫币折算器 V1.0\n\n"
-        "时代规范与技术栈：\n"
-        "  Windows XP · Luna\n"
-        "  纯 C99 Win32 API + ComCtl32 v6 视觉样式\n"
-        "  （零 .NET / 零 msvcrt / 零第三方运行库，裸装 XP 原生即开）\n\n"
-        "所有折算均在本机离线完成，基于纯 32 位自研大整数精确有理数引擎，"
-        "与全平台 40 款皮肤图鉴及测试向量保持 100% 一致。\n\n"
+        "运行架构：x86\n\n"
+        "所有折算均在本机离线完成，不联网、不收集任何个人数据。"
+        "历史记录与偏好设置仅保存在本机。\n\n"
         "天空属于哈夫克！",
         msg, 1024);
     MessageBoxW(g_hwndMain, msg, title, MB_OK | MB_ICONINFORMATION);
@@ -1690,7 +1687,7 @@ static void build_settings_page(HWND p) {
     make_ctrl(p, "STATIC", "元/套   红弹:", 0, 0, 350, 68, 80, 18, 0);
     make_ctrl(p, "EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 432, 64, 54, 22, IDC_SET_DEF_REDAMMO);
     make_ctrl(p, "STATIC", "元/组", 0, 0, 490, 68, 40, 18, 0);
-    make_ctrl(p, "STATIC", "配置自动保存为便携 INI 文件（havrate-winxp.ini），零注册表残留。", 0, 0, 28, 96, 560, 18, 0);
+    make_ctrl(p, "STATIC", "配置自动保存至本机配置文件，启动与重置时自动应用。", 0, 0, 28, 96, 560, 18, 0);
 
     make_ctrl(p, "BUTTON", "折算与备注格式", BS_GROUPBOX, 0, 14, 130, 606, 114, 0);
     make_ctrl(p, "STATIC", "小数位数:", 0, 0, 28, 154, 62, 18, 0);
@@ -1720,10 +1717,10 @@ static void build_settings_page(HWND p) {
     make_ctrl(p, "BUTTON", "关于", BS_GROUPBOX, 0, 14, 346, 606, 146, 0);
     HWND hAboutTitle = make_ctrl(p, "STATIC", "哈夫币折算器  V1.0", 0, 0, 28, 368, 300, 20, 0);
     set_font(hAboutTitle, g_fontBold);
-    make_ctrl(p, "STATIC", "时代规范与技术栈：Windows XP · Luna / 纯 C99 Win32 + ComCtl32 v6", 0, 0, 28, 394, 578, 18, 0);
-    make_ctrl(p, "STATIC", "分发形态：单文件 32 位原生 .exe · 零 .NET / 零 msvcrt / 裸装 XP 即开即用", 0, 0, 28, 416, 578, 18, 0);
-    make_ctrl(p, "STATIC", "所有折算均在本机离线完成，不联网、不收集任何个人数据。", 0, 0, 28, 440, 578, 18, 0);
-    make_ctrl(p, "STATIC", "天空属于哈夫克！", 0, 0, 28, 462, 578, 18, 0);
+    make_ctrl(p, "STATIC", "运行架构：x86", 0, 0, 28, 394, 578, 18, 0);
+    make_ctrl(p, "STATIC", "所有折算均在本机离线完成，不联网、不收集任何个人数据。", 0, 0, 28, 418, 578, 18, 0);
+    make_ctrl(p, "STATIC", "历史记录与偏好设置仅保存在本机。", 0, 0, 28, 440, 578, 18, 0);
+    make_ctrl(p, "STATIC", "天空属于哈夫克！", 0, 0, 28, 464, 578, 18, 0);
 }
 
 /* ==================== XP Royal Blue Header & Explorer Task Pane ==================== */
@@ -1807,33 +1804,31 @@ static void draw_xp_chrome(HDC hdc, int width, int height) {
     FillRect(hdc, &orgRc, brOrg);
     DeleteObject(brOrg);
 
-    /* White vector Havoc emblem (scaled 26x28) */
-    static const int p1[][2] = {{21,152},{87,104},{147,5},{218,61},{132,136},{105,110},{151,55},{139,45},{76,130},{95,156},{91,174},{34,174}};
-    static const int p2[][2] = {{223,115},{156,164},{97,263},{25,206},{111,132},{138,158},{92,213},{104,222},{167,137},{148,111},{152,94},{209,94}};
-    POINT pts1[12], pts2[12];
-    for (int i = 0; i < 12; i++) {
-        pts1[i].x = 14 + (p1[i][0] * 26) / 243;
-        pts1[i].y = 11 + (p1[i][1] * 28) / 268;
-        pts2[i].x = 14 + (p2[i][0] * 26) / 243;
-        pts2[i].y = 11 + (p2[i][1] * 28) / 268;
+    /* Canonical undistorted white Havoc emblem (243 x 268, uniform scale 28/268) */
+    static const int p1[8][2]  = {{0,145},{76,69},{76,207},{99,184},{99,0},{145,46},{145,151},{76,220}};
+    static const int p2[10][2] = {{99,214},{168,146},{168,70},{243,145},{168,221},{168,159},{145,182},{145,244},{122,268},{99,245}};
+    POINT pts1[8], pts2[10];
+    for (int i = 0; i < 8; i++) {
+        pts1[i].x = 14 + (p1[i][0] * 28 + 134) / 268;
+        pts1[i].y = 11 + (p1[i][1] * 28 + 134) / 268;
+    }
+    for (int i = 0; i < 10; i++) {
+        pts2[i].x = 14 + (p2[i][0] * 28 + 134) / 268;
+        pts2[i].y = 11 + (p2[i][1] * 28 + 134) / 268;
     }
     HBRUSH oldB = (HBRUSH)SelectObject(hdc, g_brWhite);
     HPEN oldP = (HPEN)SelectObject(hdc, GetStockObject(NULL_PEN));
-    Polygon(hdc, pts1, 12);
-    Polygon(hdc, pts2, 12);
+    Polygon(hdc, pts1, 8);
+    Polygon(hdc, pts2, 10);
     SelectObject(hdc, oldP);
     SelectObject(hdc, oldB);
 
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, RGB(255, 255, 255));
     HFONT oldF = (HFONT)SelectObject(hdc, g_fontBanner);
-    WCHAR wTitle[64], wSub[64];
+    WCHAR wTitle[64];
     u8_to_w("哈夫币折算器", wTitle, 64);
-    u8_to_w("Windows XP · Luna", wSub, 64);
-    TextOutW(hdc, 48, 12, wTitle, (int)crt_wcslen(wTitle));
-    SelectObject(hdc, g_fontUi);
-    SetTextColor(hdc, RGB(222, 238, 255));
-    TextOutW(hdc, 186, 19, wSub, (int)crt_wcslen(wSub));
+    TextOutW(hdc, 48, 13, wTitle, (int)crt_wcslen(wTitle));
     SelectObject(hdc, oldF);
 
     /* 2. Iconic Windows XP Explorer Left Blue Gradient Task Pane (#7BA2E7 -> #6375D6) */
@@ -1851,7 +1846,7 @@ static void draw_xp_chrome(HDC hdc, int width, int height) {
     /* Task Cards */
     draw_xp_task_card(hdc, 11, 66, SIDEBAR_W - 22, 174, "折算与导航");
     draw_xp_task_card(hdc, 11, 254, SIDEBAR_W - 22, 164, "快捷操作");
-    draw_xp_task_card(hdc, 11, 432, SIDEBAR_W - 22, 118, "时代铭牌");
+    draw_xp_task_card(hdc, 11, 432, SIDEBAR_W - 22, 118, "应用信息");
 
     /* Draw clickable task links inside Card 1 & Card 2 */
     for (int i = 0; i < g_taskLinkCount; i++) {
@@ -1881,11 +1876,11 @@ static void draw_xp_chrome(HDC hdc, int width, int height) {
         SelectObject(hdc, oldF);
     }
 
-    /* Card 3: Era Plaque info text */
+    /* Card 3: App info text */
     static const char *plaque[4] = {
-        "Windows XP · Luna",
-        "纯 C Win32 + ComCtl32 v6",
-        "零 .NET · 零运行库",
+        "哈夫币折算器 V1.0",
+        "运行架构：x86",
+        "本机离线运行",
         "天空属于哈夫克！"
     };
     SetBkMode(hdc, TRANSPARENT);
@@ -1959,7 +1954,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             int parts[2] = {630, -1};
             SendMessageW(g_hwndStatus, SB_SETPARTS, 2, (LPARAM)parts);
             WCHAR wRight[64];
-            u8_to_w("Windows XP Luna · 零运行库", wRight, 64);
+            u8_to_w("本地离线 · x86", wRight, 64);
             SendMessageW(g_hwndStatus, SB_SETTEXTW, 1, (LPARAM)wRight);
             show_status("纯本地离线运行 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注", 0);
 

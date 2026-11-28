@@ -188,7 +188,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Margin="0,0,12,0">
                             <TextBlock Text="主题模式" FontSize="13.5" />
-                            <TextBlock Text="同步 Windows 10 系统深浅色、强调色与 Acrylic 毛玻璃侧栏。" FontSize="12" Foreground="{DynamicResource Win10TextSecondaryBrush}" Margin="0,2,0,0" />
+                            <TextBlock Text="选择应用外观主题，实时同步系统深浅色与强调色。" FontSize="12" Foreground="{DynamicResource Win10TextSecondaryBrush}" Margin="0,2,0,0" />
                         </StackPanel>
                         <ComboBox x:Name="ThemeCombo" Grid.Column="1" Style="{StaticResource Win10ComboBoxStyle}" MinWidth="148" SelectionChanged="ThemeCombo_SelectionChanged">
                             <ComboBoxItem Content="跟随系统" />
@@ -248,7 +248,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- 4. 关于（含时代铭牌） -->
+            <!-- 4. 关于 -->
             <TextBlock Text="关于" Style="{StaticResource Win10SectionTitleStyle}" Margin="0,0,0,8" />
             <Border Style="{StaticResource Win10CardStyle}" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
@@ -261,15 +261,6 @@
                     </StackPanel>
 
                     <Border Height="1" Background="{DynamicResource Win10CardBorderBrush}" Margin="0,0,0,12" />
-
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="时代规范与技术栈" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="Windows 10 · Fluent 1.0 (MDL2) / WPF .NET 4.8" FontSize="12.5" Foreground="{DynamicResource Win10AccentTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    </Grid>
 
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>

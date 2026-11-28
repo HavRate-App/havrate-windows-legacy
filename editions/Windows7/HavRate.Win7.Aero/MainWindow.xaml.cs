@@ -47,7 +47,6 @@ namespace HavRate.Win7.Aero
             if (AeroGlassHelper.TryExtendTopAeroGlass(this, 46))
             {
                 AeroGlassHeaderBorder.Background = Brushes.Transparent;
-                StatusRightText.Text = "Windows Aero · DWM Glass 已启用";
             }
         }
 

@@ -55,10 +55,6 @@
   #define W_WritePrivateProfileString WritePrivateProfileStringA
   #define W_GetPrivateProfileString   GetPrivateProfileStringA
   #define W_GetPrivateProfileInt      GetPrivateProfileIntA
-  #define W_BANNER_SUB             "Windows 95 / 98 · Classic (ANSI GBK)"
-  #define W_STATUS_RIGHT           "Win95/98 Classic · 零运行库"
-  #define W_ERA_PLAQUE             "时代规范与技术栈：Windows 95 / 98 / ME · Windows Classic / 纯 C Win32 ANSI"
-  #define W_DIST_PLAQUE            "分发形态：单文件 32 位原生 .exe · 零运行库（不依赖 msvcrt / .NET / VC++）"
 #else
   typedef WCHAR  TSTR;
   #define T(s)   L##s
@@ -99,10 +95,6 @@
   #define W_WritePrivateProfileString WritePrivateProfileStringW
   #define W_GetPrivateProfileString   GetPrivateProfileStringW
   #define W_GetPrivateProfileInt      GetPrivateProfileIntW
-  #define W_BANNER_SUB             "Windows NT 4.0 / 2000 · Classic (Unicode)"
-  #define W_STATUS_RIGHT           "Win2000 Classic · Unicode 零运行库"
-  #define W_ERA_PLAQUE             "时代规范与技术栈：Windows NT 4.0 / 2000 · Windows Classic / 纯 C Win32 Unicode"
-  #define W_DIST_PLAQUE            "分发形态：单文件 32 位原生 .exe · 零运行库（不依赖 msvcrt / .NET / VC++）"
 #endif
 
 #define TIMER_STATUS_ID 9001
@@ -848,11 +840,9 @@ static void show_about_dialog(void) {
     str_to_tstr("关于哈夫币折算器", title, 64);
     str_to_tstr(
         "哈夫币折算器 V1.0\n\n"
-        "时代规范与技术栈：\n"
-        "  " W_BANNER_SUB "\n"
-        "  纯 C99 + 原生 Win32 API（零 msvcrt / 零 .NET / 零运行库）\n\n"
-        "所有折算均在本机离线完成，基于纯 32 位自研大整数精确有理数引擎，"
-        "与全平台 40 款皮肤图鉴及测试向量保持 100% 一致。\n\n"
+        "运行架构：x86\n\n"
+        "所有折算均在本机离线完成，不联网、不收集任何个人数据。"
+        "历史记录与偏好设置仅保存在本机。\n\n"
         "天空属于哈夫克！",
         msg, 1024);
     W_MessageBox(g_hwndMain, msg, title, MB_OK | MB_ICONINFORMATION);
@@ -1602,7 +1592,7 @@ static void build_settings_page(HWND p) {
     make_ctrl(p, "STATIC", "元/套   红弹:", 0, 0, 350, 66, 80, 18, 0);
     make_ctrl(p, "EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 432, 62, 56, 22, IDC_SET_DEF_REDAMMO);
     make_ctrl(p, "STATIC", "元/组", 0, 0, 492, 66, 40, 18, 0);
-    make_ctrl(p, "STATIC", "配置自动保存为便携 INI 文件，启动与重置时自动应用。", 0, 0, 24, 94, 560, 18, 0);
+    make_ctrl(p, "STATIC", "配置自动保存至本机配置文件，启动与重置时自动应用。", 0, 0, 24, 94, 560, 18, 0);
 
     /* Calc & Remark */
     make_ctrl(p, "BUTTON", "折算与备注格式", BS_GROUPBOX, 0, 10, 126, 614, 114, 0);
@@ -1631,13 +1621,13 @@ static void build_settings_page(HWND p) {
     make_ctrl(p, "BUTTON", "清空历史", WS_TABSTOP, 0, 24, 300, 96, 26, IDC_SET_CLEAR_HIST);
     make_ctrl(p, "BUTTON", "恢复默认设置", WS_TABSTOP, 0, 130, 300, 114, 26, IDC_SET_RESET_DEF);
 
-    /* About Era Plaque */
+    /* About */
     make_ctrl(p, "BUTTON", "关于", BS_GROUPBOX, 0, 10, 342, 614, 130, 0);
     HWND hAboutTitle = make_ctrl(p, "STATIC", "哈夫币折算器  V1.0", 0, 0, 24, 364, 300, 20, 0);
     set_font_recursive(hAboutTitle, g_fontBold);
-    make_ctrl(p, "STATIC", W_ERA_PLAQUE, 0, 0, 24, 390, 586, 18, 0);
-    make_ctrl(p, "STATIC", W_DIST_PLAQUE, 0, 0, 24, 412, 586, 18, 0);
-    make_ctrl(p, "STATIC", "所有折算均在本机离线完成，不联网、不收集任何个人数据。天空属于哈夫克！", 0, 0, 24, 438, 586, 18, 0);
+    make_ctrl(p, "STATIC", "运行架构：x86", 0, 0, 24, 390, 586, 18, 0);
+    make_ctrl(p, "STATIC", "所有折算均在本机离线完成，不联网、不收集任何个人数据。历史记录与偏好设置仅保存在本机。", 0, 0, 24, 414, 586, 18, 0);
+    make_ctrl(p, "STATIC", "天空属于哈夫克！", 0, 0, 24, 440, 586, 18, 0);
 }
 
 /* ==================== Main Window & Classic Win98 Banner Paint ==================== */
@@ -1669,35 +1659,33 @@ static void draw_classic_banner(HDC hdc, int width) {
     DeleteObject(penDark);
     DeleteObject(penLite);
 
-    /* Crisp white Havoc emblem polygons scaled to 22x24 */
-    static const int p1[][2] = {{21,152},{87,104},{147,5},{218,61},{132,136},{105,110},{151,55},{139,45},{76,130},{95,156},{91,174},{34,174}};
-    static const int p2[][2] = {{223,115},{156,164},{97,263},{25,206},{111,132},{138,158},{92,213},{104,222},{167,137},{148,111},{152,94},{209,94}};
-    POINT pts1[12], pts2[12];
-    for (int i = 0; i < 12; i++) {
-        pts1[i].x = 12 + (p1[i][0] * 22) / 243;
-        pts1[i].y = 9 + (p1[i][1] * 24) / 268;
-        pts2[i].x = 12 + (p2[i][0] * 22) / 243;
-        pts2[i].y = 9 + (p2[i][1] * 24) / 268;
+    /* Canonical undistorted white Havoc emblem (243 x 268, uniform scale 24/268) */
+    static const int p1[8][2]  = {{0,145},{76,69},{76,207},{99,184},{99,0},{145,46},{145,151},{76,220}};
+    static const int p2[10][2] = {{99,214},{168,146},{168,70},{243,145},{168,221},{168,159},{145,182},{145,244},{122,268},{99,245}};
+    POINT pts1[8], pts2[10];
+    for (int i = 0; i < 8; i++) {
+        pts1[i].x = 12 + (p1[i][0] * 24 + 134) / 268;
+        pts1[i].y = 9 + (p1[i][1] * 24 + 134) / 268;
+    }
+    for (int i = 0; i < 10; i++) {
+        pts2[i].x = 12 + (p2[i][0] * 24 + 134) / 268;
+        pts2[i].y = 9 + (p2[i][1] * 24 + 134) / 268;
     }
     HBRUSH brWhite = CreateSolidBrush(RGB(255, 255, 255));
     HBRUSH oldBr = (HBRUSH)SelectObject(hdc, brWhite);
     HPEN nullPen = (HPEN)GetStockObject(NULL_PEN);
     SelectObject(hdc, nullPen);
-    Polygon(hdc, pts1, 12);
-    Polygon(hdc, pts2, 12);
+    Polygon(hdc, pts1, 8);
+    Polygon(hdc, pts2, 10);
     SelectObject(hdc, oldBr);
     DeleteObject(brWhite);
 
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, RGB(255, 255, 255));
     HFONT oldF = (HFONT)SelectObject(hdc, g_fontBanner);
-    TSTR wTitle[64], wSub[64];
+    TSTR wTitle[64];
     str_to_tstr("哈夫币折算器", wTitle, 64);
-    str_to_tstr(W_BANNER_SUB, wSub, 64);
     W_TextOut(hdc, 42, 11, wTitle, tstr_len(wTitle));
-    SelectObject(hdc, g_fontUi);
-    SetTextColor(hdc, RGB(220, 236, 255));
-    W_TextOut(hdc, 174, 15, wSub, tstr_len(wSub));
     SelectObject(hdc, oldF);
 }
 
@@ -1779,7 +1767,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             int parts[2] = {470, -1};
             W_SendMessage(g_hwndStatus, SB_SETPARTS, 2, (LPARAM)parts);
             TSTR wRight[64];
-            str_to_tstr(W_STATUS_RIGHT, wRight, 64);
+            str_to_tstr("本地离线 · x86", wRight, 64);
             W_SendMessage(g_hwndStatus, W_SB_SETTEXT, 1, (LPARAM)wRight);
             show_status("纯本地离线运行 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注", 0);
 

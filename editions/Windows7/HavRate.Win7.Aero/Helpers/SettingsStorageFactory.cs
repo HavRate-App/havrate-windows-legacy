@@ -16,7 +16,7 @@ namespace HavRate.Win7.Aero.Helpers
 
         public static string GetArchitectureLabel()
         {
-            return IntPtr.Size == 8 ? "Windows 64-bit" : "Windows 32-bit (x86)";
+            return IntPtr.Size == 8 ? "x64" : "x86";
         }
     }
 }

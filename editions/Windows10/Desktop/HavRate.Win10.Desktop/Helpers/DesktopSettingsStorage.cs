@@ -21,15 +21,15 @@ namespace HavRate.Win10.Desktop.Helpers
                 Architecture arch = RuntimeInformation.ProcessArchitecture;
                 switch (arch)
                 {
-                    case Architecture.Arm64: return "Windows ARM64";
-                    case Architecture.X64: return "Windows x64";
-                    case Architecture.X86: return "Windows x86";
+                    case Architecture.Arm64: return "ARM64";
+                    case Architecture.X64: return "x64";
+                    case Architecture.X86: return "x86";
                     default: return arch.ToString();
                 }
             }
             catch
             {
-                return Environment.Is64BitProcess ? "Windows x64" : "Windows x86";
+                return Environment.Is64BitProcess ? "x64" : "x86";
             }
         }
     }

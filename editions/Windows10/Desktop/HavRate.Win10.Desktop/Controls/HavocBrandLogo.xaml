@@ -4,12 +4,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Viewbox Stretch="Uniform">
         <Canvas Width="243" Height="268">
-            <Polygon
-                Points="21.0,152.0 87.0,104.5 147.0,5.0 218.0,61.0 132.0,136.0 105.0,109.5 151.0,55.5 139.0,45.5 76.0,130.0 95.0,156.5 91.0,174.0 34.0,174.0"
-                Fill="{DynamicResource Win10AccentBrush}" />
-            <Polygon
-                Points="223.0,115.0 156.0,164.0 97.0,263.0 25.0,206.5 111.0,132.0 138.0,158.0 92.0,213.0 104.0,222.5 167.0,137.0 148.0,111.0 152.0,94.0 209.0,94.0"
-                Fill="{DynamicResource Win10AccentBrush}" />
+            <Path
+                Fill="{DynamicResource Win10AccentBrush}"
+                Data="M 0,145 L 76,69 L 76,207 L 99,184 L 99,0 L 145,46 L 145,151 L 76,220 Z" />
+            <Path
+                Fill="{DynamicResource Win10AccentBrush}"
+                Data="M 99,214 L 167.5,145.5 L 167.5,69.5 L 243,145 L 167.5,220.5 L 167.5,159 L 145,181.5 L 145,244 L 121.5,267.5 L 99,245 Z" />
         </Canvas>
     </Viewbox>
 </UserControl>

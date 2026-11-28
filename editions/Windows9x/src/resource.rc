@@ -13,10 +13,10 @@ BEGIN
         BLOCK "080404B0"
         BEGIN
             VALUE "CompanyName",      "HavRate-App\0"
-            VALUE "FileDescription",  "HavRate Windows Classic Edition (Pure C Win32)\0"
+            VALUE "FileDescription",  "HavRate\0"
             VALUE "FileVersion",      "1.0.0.0\0"
-            VALUE "InternalName",     "HavRate.Win9x.Classic\0"
-            VALUE "OriginalFilename", "HavRate-Win9x-Classic.exe\0"
+            VALUE "InternalName",     "HavRate\0"
+            VALUE "OriginalFilename", "HavRate.exe\0"
             VALUE "ProductName",      "HavRate\0"
             VALUE "ProductVersion",   "1.0.0.0\0"
         END
