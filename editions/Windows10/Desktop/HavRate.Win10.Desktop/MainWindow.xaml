@@ -297,13 +297,16 @@
                             <Button
                                 Grid.Column="2"
                                 Style="{StaticResource Win10SubtleButtonStyle}"
-                                Content="&#xE8BB;"
-                                FontFamily="{StaticResource Win10IconFont}"
-                                FontSize="10"
                                 Padding="6,2"
                                 MinHeight="22"
                                 Margin="10,0,0,0"
-                                Click="DismissToastButton_Click" />
+                                Click="DismissToastButton_Click">
+                                <TextBlock
+                                    Text="&#xE8BB;"
+                                    FontFamily="{StaticResource Win10IconFont}"
+                                    FontSize="10"
+                                    VerticalAlignment="Center" />
+                            </Button>
                         </Grid>
                     </Border>
                 </Grid>

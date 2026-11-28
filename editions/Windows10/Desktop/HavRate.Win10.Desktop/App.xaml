@@ -38,11 +38,7 @@
             <SolidColorBrush x:Key="Win10ChipBgBrush" Color="#E4E4E4" />
 
             <FontFamily x:Key="Win10UiFont">Segoe UI, Microsoft YaHei UI</FontFamily>
-            <FontFamily x:Key="Win10IconFont">Segoe MDL2 Assets</FontFamily>
-
-            <Style TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{StaticResource Win10UiFont}" />
-            </Style>
+            <FontFamily x:Key="Win10IconFont">Segoe MDL2 Assets, Segoe Fluent Icons</FontFamily>
 
             <!-- Sharp 0px Card -->
             <Style x:Key="Win10CardStyle" TargetType="Border">
@@ -598,7 +594,13 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Text="{TemplateBinding Content}"
+                                    FontFamily="{TemplateBinding FontFamily}"
+                                    FontSize="{TemplateBinding FontSize}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
@@ -618,7 +620,13 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Text="{TemplateBinding Content}"
+                                    FontFamily="{TemplateBinding FontFamily}"
+                                    FontSize="{TemplateBinding FontSize}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
