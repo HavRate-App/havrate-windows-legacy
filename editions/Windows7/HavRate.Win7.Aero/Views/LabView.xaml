@@ -1,0 +1,34 @@
+<UserControl
+    x:Class="HavRate.Win7.Aero.Views.LabView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="26,18,26,30" MaxWidth="720">
+            <TextBlock Text="实验室" Style="{StaticResource AeroMainInstructionStyle}" />
+            <TextBlock Text="体验正在孵化中的增强功能，独立保存，不受「恢复默认设置」影响。" FontSize="12.5" Foreground="{StaticResource AeroTextSecondaryBrush}" Margin="0,3,0,16" />
+
+            <Border Style="{StaticResource AeroCardStyle}">
+                <StackPanel>
+                    <Border Background="{StaticResource AeroCardHeaderBrush}" BorderBrush="{StaticResource AeroDividerBrush}" BorderThickness="0,0,0,1" Padding="14,8" CornerRadius="2,2,0,0">
+                        <TextBlock Text="实验性功能开关" Style="{StaticResource AeroSectionTitleStyle}" />
+                    </Border>
+                    <StackPanel Margin="16,14">
+                        <CheckBox x:Name="AutoDetectUnitToggle" FontSize="13.5" FontWeight="SemiBold" Content="哈夫币单位自动识别" Click="LabToggle_Click" />
+                        <TextBlock Text="输入 53M、530K、1.2B 等带后缀数字时，自动切换对应单位并提取数值。" FontSize="12" Foreground="{StaticResource AeroTextSecondaryBrush}" Margin="22,3,0,14" TextWrapping="Wrap" />
+
+                        <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,14" />
+
+                        <CheckBox x:Name="ShowSpecialGoldToggle" FontSize="13.5" FontWeight="SemiBold" Content="显示特殊金皮选项" Click="LabToggle_Click" />
+                        <TextBlock Text="在进阶折算的皮肤层中增加「特殊金皮」独立多选条目（飞虎、铁面判官、蛟龙突击队等）。" FontSize="12" Foreground="{StaticResource AeroTextSecondaryBrush}" Margin="22,3,0,14" TextWrapping="Wrap" />
+
+                        <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,14" />
+
+                        <CheckBox x:Name="ShowGoldToggle" FontSize="13.5" FontWeight="SemiBold" Content="显示常规金皮选项" Click="LabToggle_Click" />
+                        <TextBlock Text="在进阶折算的皮肤层中增加「金皮」多选条目（含各赛季通行证与联动金皮目录）。" FontSize="12" Foreground="{StaticResource AeroTextSecondaryBrush}" Margin="22,3,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

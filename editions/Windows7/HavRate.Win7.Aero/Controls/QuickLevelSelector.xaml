@@ -1,0 +1,6 @@
+<UserControl
+    x:Class="HavRate.Win7.Aero.Controls.QuickLevelSelector"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <WrapPanel x:Name="ButtonsPanel" Orientation="Horizontal" />
+</UserControl>

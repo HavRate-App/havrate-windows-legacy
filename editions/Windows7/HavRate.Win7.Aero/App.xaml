@@ -1,0 +1,419 @@
+<Application
+    x:Class="HavRate.Win7.Aero.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="clr-namespace:HavRate.Win7.Aero.Helpers"
+    ShutdownMode="OnMainWindowClose">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/PresentationFramework.Aero;component/themes/Aero.NormalColor.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Windows Vista / 7 Official Aero Palette -->
+            <FontFamily x:Key="AeroUiFont">Segoe UI, Microsoft YaHei</FontFamily>
+
+            <SolidColorBrush x:Key="AeroMainInstructionBrush" Color="#003399" />
+            <SolidColorBrush x:Key="AeroAccentBrush" Color="#1B6EC2" />
+            <SolidColorBrush x:Key="AeroTextPrimaryBrush" Color="#1E1E1E" />
+            <SolidColorBrush x:Key="AeroTextSecondaryBrush" Color="#556577" />
+            <SolidColorBrush x:Key="AeroTextMutedBrush" Color="#778899" />
+            <SolidColorBrush x:Key="AeroBorderBrush" Color="#B9CBE0" />
+            <SolidColorBrush x:Key="AeroDividerBrush" Color="#D8E4F2" />
+            <SolidColorBrush x:Key="AeroDangerBrush" Color="#C82829" />
+            <SolidColorBrush x:Key="AeroSuccessBrush" Color="#187A2B" />
+
+            <!-- Glossy Aero Glass Command Header Brush (Fallback when DWM Glass unavailable) -->
+            <LinearGradientBrush x:Key="AeroGlassHeaderBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#E6F2FC" Offset="0.0" />
+                <GradientStop Color="#CEE4FA" Offset="0.48" />
+                <GradientStop Color="#B6D6F5" Offset="0.50" />
+                <GradientStop Color="#C9E2FA" Offset="1.0" />
+            </LinearGradientBrush>
+
+            <!-- Classic Windows 7 Explorer / Control Panel Left Navigation Pane -->
+            <LinearGradientBrush x:Key="AeroNavPaneBrush" StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#F4F8FD" Offset="0" />
+                <GradientStop Color="#E8F0FA" Offset="1" />
+            </LinearGradientBrush>
+
+            <!-- Classic Windows 7 Bottom Details Bar -->
+            <LinearGradientBrush x:Key="AeroStatusBarBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#F4F8FD" Offset="0" />
+                <GradientStop Color="#E4EEF9" Offset="0.5" />
+                <GradientStop Color="#D7E5F5" Offset="1" />
+            </LinearGradientBrush>
+
+            <!-- Aero Card Header Strip -->
+            <LinearGradientBrush x:Key="AeroCardHeaderBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#F9FBFE" Offset="0" />
+                <GradientStop Color="#EDF3FA" Offset="0.5" />
+                <GradientStop Color="#E2ECF7" Offset="1" />
+            </LinearGradientBrush>
+
+            <!-- Glossy Aero Button Gradients -->
+            <LinearGradientBrush x:Key="AeroBtnNormalBg" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#F7F7F7" Offset="0.0" />
+                <GradientStop Color="#EFEFEF" Offset="0.48" />
+                <GradientStop Color="#DFDFDF" Offset="0.50" />
+                <GradientStop Color="#D2D2D2" Offset="1.0" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="AeroBtnHoverBg" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#EAF6FD" Offset="0.0" />
+                <GradientStop Color="#D9F0FC" Offset="0.48" />
+                <GradientStop Color="#BEE6FD" Offset="0.50" />
+                <GradientStop Color="#A7D9F5" Offset="1.0" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="AeroBtnPressedBg" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#E5F4FC" Offset="0.0" />
+                <GradientStop Color="#C4E5F6" Offset="0.48" />
+                <GradientStop Color="#98D1EF" Offset="0.50" />
+                <GradientStop Color="#68B3DB" Offset="1.0" />
+            </LinearGradientBrush>
+
+            <!-- Sapphire Glossy Primary Aero Button -->
+            <LinearGradientBrush x:Key="AeroPrimaryNormalBg" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#5AB2F0" Offset="0.0" />
+                <GradientStop Color="#2D88DB" Offset="0.48" />
+                <GradientStop Color="#166DC2" Offset="0.50" />
+                <GradientStop Color="#1A75CE" Offset="1.0" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="AeroPrimaryHoverBg" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#73C2F7" Offset="0.0" />
+                <GradientStop Color="#3B98E8" Offset="0.48" />
+                <GradientStop Color="#1E7DD4" Offset="0.50" />
+                <GradientStop Color="#268AE3" Offset="1.0" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="AeroPrimaryPressedBg" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#2D80C9" Offset="0.0" />
+                <GradientStop Color="#1B66B0" Offset="0.48" />
+                <GradientStop Color="#125599" Offset="0.50" />
+                <GradientStop Color="#1560AA" Offset="1.0" />
+            </LinearGradientBrush>
+
+            <!-- Selected Aero Glass Pill -->
+            <LinearGradientBrush x:Key="AeroSelectedPillBg" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#EFF7FF" Offset="0.0" />
+                <GradientStop Color="#D7EBFF" Offset="0.48" />
+                <GradientStop Color="#C0E0FE" Offset="0.50" />
+                <GradientStop Color="#D4EAFF" Offset="1.0" />
+            </LinearGradientBrush>
+
+            <!-- Typography Styles -->
+            <Style x:Key="AeroMainInstructionStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource AeroUiFont}" />
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="FontWeight" Value="Normal" />
+                <Setter Property="Foreground" Value="{StaticResource AeroMainInstructionBrush}" />
+            </Style>
+
+            <Style x:Key="AeroSectionTitleStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource AeroUiFont}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource AeroMainInstructionBrush}" />
+            </Style>
+
+            <!-- Aero Card Surface -->
+            <Style x:Key="AeroCardStyle" TargetType="Border">
+                <Setter Property="Background" Value="#FFFFFF" />
+                <Setter Property="BorderBrush" Value="{StaticResource AeroBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="3" />
+            </Style>
+
+            <!-- Glossy Aero Standard Button -->
+            <Style x:Key="AeroButtonStyle" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource AeroUiFont}" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="Foreground" Value="#1E1E1E" />
+                <Setter Property="Background" Value="{StaticResource AeroBtnNormalBg}" />
+                <Setter Property="BorderBrush" Value="#707070" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="13,5" />
+                <Setter Property="MinHeight" Value="28" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border
+                                x:Name="Outer"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="3">
+                                <Border
+                                    x:Name="InnerGlow"
+                                    BorderBrush="#B0FFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="2"
+                                    Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Outer" Property="Background" Value="{StaticResource AeroBtnHoverBg}" />
+                                    <Setter TargetName="Outer" Property="BorderBrush" Value="#3C7FB1" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Outer" Property="Background" Value="{StaticResource AeroBtnPressedBg}" />
+                                    <Setter TargetName="Outer" Property="BorderBrush" Value="#2C628B" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.48" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Glossy Sapphire Aero Primary Button -->
+            <Style x:Key="AeroPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AeroButtonStyle}">
+                <Setter Property="Foreground" Value="#FFFFFF" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Background" Value="{StaticResource AeroPrimaryNormalBg}" />
+                <Setter Property="BorderBrush" Value="#154D8A" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border
+                                x:Name="Outer"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="3">
+                                <Border
+                                    BorderBrush="#66FFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="2"
+                                    Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Outer" Property="Background" Value="{StaticResource AeroPrimaryHoverBg}" />
+                                    <Setter TargetName="Outer" Property="BorderBrush" Value="#10447B" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Outer" Property="Background" Value="{StaticResource AeroPrimaryPressedBg}" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.45" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Glossy Aero Toggle Chip -->
+            <Style x:Key="AeroToggleChipStyle" TargetType="ToggleButton">
+                <Setter Property="FontFamily" Value="{StaticResource AeroUiFont}" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="Foreground" Value="#1E1E1E" />
+                <Setter Property="Background" Value="{StaticResource AeroBtnNormalBg}" />
+                <Setter Property="BorderBrush" Value="#8E9EB0" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="10,4" />
+                <Setter Property="MinHeight" Value="27" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border
+                                x:Name="Outer"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="3">
+                                <Border BorderBrush="#99FFFFFF" BorderThickness="1" CornerRadius="2" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Outer" Property="Background" Value="{StaticResource AeroBtnHoverBg}" />
+                                    <Setter TargetName="Outer" Property="BorderBrush" Value="#3C7FB1" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Outer" Property="Background" Value="{StaticResource AeroPrimaryNormalBg}" />
+                                    <Setter TargetName="Outer" Property="BorderBrush" Value="#154D8A" />
+                                    <Setter Property="Foreground" Value="#FFFFFF" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Aero Glass Navigation Item -->
+            <Style x:Key="AeroNavButtonStyle" TargetType="Button">
+                <Setter Property="Height" Value="36" />
+                <Setter Property="Margin" Value="8,2" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Foreground" Value="#1A2C44" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border
+                                x:Name="Outer"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="3">
+                                <Border x:Name="Inner" BorderBrush="Transparent" BorderThickness="1" CornerRadius="2" Padding="8,0">
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </Border>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Outer" Property="Background" Value="#99EBF5FF" />
+                                    <Setter TargetName="Outer" Property="BorderBrush" Value="#A8CBEB" />
+                                    <Setter TargetName="Inner" Property="BorderBrush" Value="#CCFFFFFF" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Outer" Property="Background" Value="{StaticResource AeroSelectedPillBg}" />
+                                    <Setter TargetName="Outer" Property="BorderBrush" Value="#7DA2CE" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Aero TextBox with Placeholder and Blue Focus Halo -->
+            <Style x:Key="AeroTextBoxStyle" TargetType="TextBox">
+                <Setter Property="FontFamily" Value="{StaticResource AeroUiFont}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="#1E1E1E" />
+                <Setter Property="Background" Value="#FFFFFF" />
+                <Setter Property="BorderBrush" Value="#ABADB3" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="6,4" />
+                <Setter Property="MinHeight" Value="28" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Border
+                                x:Name="Border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="2">
+                                <Grid>
+                                    <ScrollViewer
+                                        x:Name="PART_ContentHost"
+                                        Padding="{TemplateBinding Padding}"
+                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                    <TextBlock
+                                        x:Name="Placeholder"
+                                        Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=(helpers:TextBoxHint.Placeholder)}"
+                                        Margin="8,0,8,0"
+                                        HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                        Foreground="#8B98A8"
+                                        FontSize="{TemplateBinding FontSize}"
+                                        IsHitTestVisible="False"
+                                        Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Text" Value="">
+                                    <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Border" Property="BorderBrush" Value="#5794BF" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Border" Property="BorderBrush" Value="#2B7AD0" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Aero Collapsible Section Expander (Glossy Circular Chevron) -->
+            <Style x:Key="AeroExpanderStyle" TargetType="Expander">
+                <Setter Property="Background" Value="#FFFFFF" />
+                <Setter Property="BorderBrush" Value="{StaticResource AeroBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Expander">
+                            <Border
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="3">
+                                <StackPanel>
+                                    <ToggleButton
+                                        x:Name="HeaderToggle"
+                                        IsChecked="{Binding Path=IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                        Content="{TemplateBinding Header}"
+                                        ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                        HorizontalContentAlignment="Stretch">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border x:Name="Hd" Background="{StaticResource AeroCardHeaderBrush}" Padding="12,8" CornerRadius="2,2,0,0">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ContentPresenter VerticalAlignment="Center" />
+                                                        <Border
+                                                            x:Name="ArrowOrb"
+                                                            Grid.Column="1"
+                                                            Width="20"
+                                                            Height="20"
+                                                            CornerRadius="10"
+                                                            Background="{StaticResource AeroBtnNormalBg}"
+                                                            BorderBrush="#8FA9C7"
+                                                            BorderThickness="1">
+                                                            <Path
+                                                                x:Name="ArrowPath"
+                                                                Data="M 0,0 L 4,4 L 8,0"
+                                                                Stroke="#1B5598"
+                                                                StrokeThickness="1.6"
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ArrowOrb" Property="Background" Value="{StaticResource AeroBtnHoverBg}" />
+                                                        <Setter TargetName="ArrowOrb" Property="BorderBrush" Value="#3C7FB1" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="ArrowPath" Property="Data" Value="M 0,4 L 4,0 L 8,4" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+                                    <Border x:Name="Div" Height="1" Background="{StaticResource AeroDividerBrush}" Visibility="Collapsed" />
+                                    <ContentPresenter x:Name="ExpandSite" Margin="14,12,14,14" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsExpanded" Value="True">
+                                    <Setter TargetName="Div" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

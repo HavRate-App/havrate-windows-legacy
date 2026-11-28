@@ -1,0 +1,214 @@
+<UserControl
+    x:Class="HavRate.Win7.Aero.Views.SettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="clr-namespace:HavRate.Win7.Aero.Controls"
+    xmlns:helpers="clr-namespace:HavRate.Win7.Aero.Helpers">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="26,18,26,36" MaxWidth="720">
+            <TextBlock Text="设置" Style="{StaticResource AeroMainInstructionStyle}" Margin="0,0,0,16" />
+
+            <!-- 1. 启动与默认 -->
+            <Border Style="{StaticResource AeroCardStyle}" Margin="0,0,0,16">
+                <StackPanel>
+                    <Border Background="{StaticResource AeroCardHeaderBrush}" BorderBrush="{StaticResource AeroDividerBrush}" BorderThickness="0,0,0,1" Padding="14,8" CornerRadius="2,2,0,0">
+                        <TextBlock Text="启动与默认" Style="{StaticResource AeroSectionTitleStyle}" />
+                    </Border>
+                    <StackPanel Margin="16,14">
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="默认启动页" FontSize="13" />
+                                <TextBlock Text="选择打开应用时默认进入的折算页面。" FontSize="11.5" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                            </StackPanel>
+                            <ComboBox x:Name="StartPageCombo" Grid.Column="1" MinWidth="140" VerticalAlignment="Center" SelectionChanged="StartPageCombo_SelectionChanged">
+                                <ComboBoxItem Content="纯币折算" />
+                                <ComboBoxItem Content="进阶折算" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,12" />
+
+                        <StackPanel Margin="0,0,0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="默认折算比例" FontSize="13" />
+                                    <TextBlock Text="启动应用或点击「重置」时自动填入，留空则不预设。" FontSize="11.5" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="1 :" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                                    <TextBox x:Name="DefaultRateBox" Style="{StaticResource AeroTextBoxStyle}" Width="86" helpers:TextBoxHint.Placeholder="例如 53" TextChanged="DefaultRateBox_TextChanged" />
+                                    <TextBlock Text="万" VerticalAlignment="Center" Margin="5,0,0,0" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                                    <Button x:Name="ClearDefaultRateButton" Style="{StaticResource AeroButtonStyle}" Content="清除" Margin="8,0,0,0" Click="ClearDefaultRateButton_Click" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="DefaultRateErrorText" Text="比例必须大于 0" FontSize="12" Foreground="{StaticResource AeroDangerBrush}" Margin="0,4,0,0" Visibility="Collapsed" />
+                        </StackPanel>
+
+                        <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="默认哈夫币单位" FontSize="13" />
+                                <TextBlock Text="启动应用或点击「重置」时默认选中的单位。" FontSize="11.5" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                            </StackPanel>
+                            <ComboBox x:Name="DefaultUnitCombo" Grid.Column="1" MinWidth="140" VerticalAlignment="Center" SelectionChanged="DefaultUnitCombo_SelectionChanged">
+                                <ComboBoxItem Content="无" />
+                                <ComboBoxItem Content="K(千)" />
+                                <ComboBoxItem Content="M(百万)" />
+                                <ComboBoxItem Content="B(十亿)" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,12" />
+
+                        <TextBlock Text="特殊物品默认单价" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="74" /><ColumnDefinition Width="*" /><ColumnDefinition Width="52" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="A大子弹" VerticalAlignment="Center" />
+                            <TextBox x:Name="DefaultABigPriceBox" Grid.Column="1" Style="{StaticResource AeroTextBoxStyle}" TextAlignment="Right" helpers:TextBoxHint.Placeholder="例如 0.5" TextChanged="DefaultPriceBox_TextChanged" />
+                            <TextBlock Grid.Column="2" Text="元/发" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                        </Grid>
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="74" /><ColumnDefinition Width="*" /><ColumnDefinition Width="52" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="六套" VerticalAlignment="Center" />
+                            <TextBox x:Name="DefaultTier6PriceBox" Grid.Column="1" Style="{StaticResource AeroTextBoxStyle}" TextAlignment="Right" helpers:TextBoxHint.Placeholder="例如 2" TextChanged="DefaultPriceBox_TextChanged" />
+                            <TextBlock Grid.Column="2" Text="元/套" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="74" /><ColumnDefinition Width="*" /><ColumnDefinition Width="52" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="红弹" VerticalAlignment="Center" />
+                            <TextBox x:Name="DefaultRedAmmoPriceBox" Grid.Column="1" Style="{StaticResource AeroTextBoxStyle}" TextAlignment="Right" helpers:TextBoxHint.Placeholder="留空不预设" TextChanged="DefaultPriceBox_TextChanged" />
+                            <TextBlock Grid.Column="2" Text="元/组" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. 折算与备注 -->
+            <Border Style="{StaticResource AeroCardStyle}" Margin="0,0,0,16">
+                <StackPanel>
+                    <Border Background="{StaticResource AeroCardHeaderBrush}" BorderBrush="{StaticResource AeroDividerBrush}" BorderThickness="0,0,0,1" Padding="14,8" CornerRadius="2,2,0,0">
+                        <TextBlock Text="折算与备注" Style="{StaticResource AeroSectionTitleStyle}" />
+                    </Border>
+                    <StackPanel Margin="16,14">
+                        <Grid Margin="0,0,0,9">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="小数位数" VerticalAlignment="Center" />
+                            <ComboBox x:Name="PrecisionCombo" Grid.Column="1" MinWidth="140" SelectionChanged="PrecisionCombo_SelectionChanged">
+                                <ComboBoxItem Content="2位小数" />
+                                <ComboBoxItem Content="1位小数" />
+                                <ComboBoxItem Content="取整" />
+                            </ComboBox>
+                        </Grid>
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="取整方式" VerticalAlignment="Center" />
+                            <ComboBox x:Name="RoundingCombo" Grid.Column="1" MinWidth="140" SelectionChanged="RoundingCombo_SelectionChanged">
+                                <ComboBoxItem Content="四舍五入" />
+                                <ComboBoxItem Content="向下取整" />
+                                <ComboBoxItem Content="向上取整" />
+                            </ComboBox>
+                        </Grid>
+                        <TextBlock x:Name="SampleCalcText" FontSize="12" FontWeight="SemiBold" Foreground="#1B6EC2" Margin="0,0,0,12" />
+
+                        <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="备注分隔符" VerticalAlignment="Center" />
+                            <ComboBox x:Name="SeparatorCombo" Grid.Column="1" MinWidth="140" SelectionChanged="SeparatorCombo_SelectionChanged">
+                                <ComboBoxItem Content="竖线 |" />
+                                <ComboBoxItem Content="斜杠 /" />
+                                <ComboBoxItem Content="空格" />
+                                <ComboBoxItem Content="换行" />
+                            </ComboBox>
+                        </Grid>
+                        <Border Background="#F5F9FE" BorderBrush="#C8DAF0" BorderThickness="1" CornerRadius="2" Padding="10,7" Margin="0,0,0,12">
+                            <TextBlock x:Name="SampleRemarkText" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+
+                        <CheckBox x:Name="IncludePriceToggle" Content="备注附带特殊物品单价（如 A大子弹:10发(0.5元/发)）" Click="IncludePriceToggle_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 3. 面板与数据 -->
+            <Border Style="{StaticResource AeroCardStyle}" Margin="0,0,0,16">
+                <StackPanel>
+                    <Border Background="{StaticResource AeroCardHeaderBrush}" BorderBrush="{StaticResource AeroDividerBrush}" BorderThickness="0,0,0,1" Padding="14,8" CornerRadius="2,2,0,0">
+                        <TextBlock Text="进阶面板与历史记录" Style="{StaticResource AeroSectionTitleStyle}" />
+                    </Border>
+                    <StackPanel Margin="16,14">
+                        <TextBlock Text="进阶折算默认展开层" FontSize="13" Margin="0,0,0,8" />
+                        <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <ToggleButton x:Name="LayerSkinsToggle" Style="{StaticResource AeroToggleChipStyle}" Content="红皮 &amp; 刀皮" Margin="0,0,8,6" Click="DefaultLayerToggle_Click" />
+                            <ToggleButton x:Name="LayerSafeBoxToggle" Style="{StaticResource AeroToggleChipStyle}" Content="保险" Margin="0,0,8,6" Click="DefaultLayerToggle_Click" />
+                            <ToggleButton x:Name="LayerBaseToggle" Style="{StaticResource AeroToggleChipStyle}" Content="特勤处" Margin="0,0,8,6" Click="DefaultLayerToggle_Click" />
+                            <ToggleButton x:Name="LayerSpecialToggle" Style="{StaticResource AeroToggleChipStyle}" Content="特殊物品" Margin="0,0,8,6" Click="DefaultLayerToggle_Click" />
+                        </WrapPanel>
+
+                        <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,2,0,12" />
+
+                        <CheckBox x:Name="AutoSaveHistoryToggle" Content="复制结果或备注时自动保存历史记录" Margin="0,0,0,10" Click="AutoSaveHistoryToggle_Click" />
+
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="历史保留上限" VerticalAlignment="Center" />
+                            <ComboBox x:Name="HistoryLimitCombo" Grid.Column="1" MinWidth="140" SelectionChanged="HistoryLimitCombo_SelectionChanged">
+                                <ComboBoxItem Content="20条" />
+                                <ComboBoxItem Content="50条" />
+                                <ComboBoxItem Content="100条" />
+                            </ComboBox>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="ClearHistoryButton" Style="{StaticResource AeroButtonStyle}" Content="清空历史" Margin="0,0,10,0" Click="ClearHistoryButton_Click" />
+                            <Button Style="{StaticResource AeroButtonStyle}" Content="恢复默认设置" Click="ResetDefaultsButton_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 4. 关于（含时代铭牌） -->
+            <Border Style="{StaticResource AeroCardStyle}">
+                <StackPanel>
+                    <Border Background="{StaticResource AeroCardHeaderBrush}" BorderBrush="{StaticResource AeroDividerBrush}" BorderThickness="0,0,0,1" Padding="14,8" CornerRadius="2,2,0,0">
+                        <TextBlock Text="关于" Style="{StaticResource AeroSectionTitleStyle}" />
+                    </Border>
+                    <StackPanel Margin="16,14">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <controls:HavocBrandLogo Width="28" Height="31" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="哈夫币折算器" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource AeroMainInstructionBrush}" />
+                                <TextBlock Text="版本 V1.0" FontSize="12" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,10" />
+
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="时代规范与技术栈" />
+                            <TextBlock Grid.Column="1" Text="Windows Vista / 7 · Windows Aero / WPF .NET 4.5.2" FontWeight="SemiBold" Foreground="#1B6EC2" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <TextBlock Text="运行架构" />
+                            <TextBlock x:Name="RuntimeArchText" Grid.Column="1" Foreground="{StaticResource AeroTextSecondaryBrush}" />
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource AeroDividerBrush}" Margin="0,0,0,10" />
+
+                        <TextBlock Text="纯本地离线运行，零第三方运行库依赖，不联网、不收集任何个人数据。" FontSize="12" Foreground="{StaticResource AeroTextSecondaryBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="天空属于哈夫克！" FontSize="12" Foreground="{StaticResource AeroTextMutedBrush}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

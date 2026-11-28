@@ -1,0 +1,119 @@
+name: Build Classic Windows Eras (Win7 Aero / WinXP Luna / Win9x Classic)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Core/**'
+      - 'spec/**'
+      - 'editions/Windows7/**'
+      - 'editions/WindowsXP/**'
+      - 'editions/Windows9x/**'
+      - '.github/workflows/build-legacy-eras.yml'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test-core:
+    name: Core Build (Multi-Era TFMs) & Tests
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build HavRate.Core (netstandard2.0 / net48 / net452 / net40)
+        run: dotnet build Core/HavRate.Core/HavRate.Core.csproj -c Release
+
+      - name: Run Core Parity Tests
+        run: dotnet test Core/HavRate.Core.Tests/HavRate.Core.Tests.csproj -c Release --verbosity normal
+
+  build-win7-aero:
+    name: Build Win7 Aero Portable (WPF .NET 4.5.2)
+    needs: test-core
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build Win7 Aero (Release)
+        run: dotnet build editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj -c Release -o dist/HavRate-Win7-Aero-Portable
+
+      - name: Strip PDB and Inspect Slim Package
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "dist/HavRate-Win7-Aero-Portable" -Filter "*.pdb" -Recurse | Remove-Item -Force
+          Get-ChildItem -Path "dist/HavRate-Win7-Aero-Portable" | Format-Table Name, Length -AutoSize
+
+      - name: Upload Win7 Aero Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-Win7-Aero-Portable
+          path: dist/HavRate-Win7-Aero-Portable
+          if-no-files-found: error
+
+  build-winxp-luna:
+    name: Build WinXP Luna Portable (WinForms .NET 4.0)
+    needs: test-core
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build WinXP Luna (Release)
+        run: dotnet build editions/WindowsXP/HavRate.WinXP.Luna/HavRate.WinXP.Luna.csproj -c Release -o dist/HavRate-WinXP-Luna-Portable
+
+      - name: Strip PDB and Inspect Slim Package
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "dist/HavRate-WinXP-Luna-Portable" -Filter "*.pdb" -Recurse | Remove-Item -Force
+          Get-ChildItem -Path "dist/HavRate-WinXP-Luna-Portable" | Format-Table Name, Length -AutoSize
+
+      - name: Upload WinXP Luna Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-WinXP-Luna-Portable
+          path: dist/HavRate-WinXP-Luna-Portable
+          if-no-files-found: error
+
+  build-win9x-classic:
+    name: Build Win9x Classic Single EXE (Pure C Win32, Zero Deps)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 (32-bit i686)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 binutils-mingw-w64-i686
+
+      - name: Run Pure C Core Parity Tests (13 vectors + 40 skins)
+        working-directory: editions/Windows9x
+        run: make test
+
+      - name: Cross-Compile Single-File Win9x Classic EXE
+        working-directory: editions/Windows9x
+        run: |
+          make
+          ls -lh dist/HavRate-Win9x-Classic.exe
+          echo "--- Linked Win32 DLLs (Zero External Runtimes) ---"
+          i686-w64-mingw32-objdump -p dist/HavRate-Win9x-Classic.exe | grep "DLL Name:"
+
+      - name: Upload Win9x Classic Single EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-Win9x-Classic-SingleExe
+          path: editions/Windows9x/dist/HavRate-Win9x-Classic.exe
+          if-no-files-found: error

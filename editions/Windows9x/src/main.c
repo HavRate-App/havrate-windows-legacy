@@ -1,0 +1,1769 @@
+#include <windows.h>
+#include <commctrl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "havoc_core.h"
+#include "resource.h"
+
+#define APP_CLASS_NAME  L"HavRateWin9xClassicWnd"
+#define SKIN_CLASS_NAME L"HavRateWin9xSkinDlg"
+#define TIMER_STATUS_ID 9001
+
+typedef struct {
+    char timestamp[32];
+    char rmb[64];
+    char remark[512];
+} HistoryItem;
+
+typedef struct {
+    int start_page; /* 0 = Pure, 1 = Advanced */
+    CoinUnit default_unit;
+    char default_rate[32];
+    char default_abig_price[32];
+    char default_tier6_price[32];
+    char default_redammo_price[32];
+    AmountPrecision precision;
+    AmountRounding rounding;
+    RemarkSeparator separator;
+    int include_special_price;
+    int auto_save_history;
+    int history_limit;
+
+    /* Lab */
+    int auto_detect_unit;
+    int show_special_gold;
+    int show_gold;
+
+    /* Pure state */
+    char pure_coin[64];
+    CoinUnit pure_unit;
+    char pure_rate[32];
+
+    /* Advanced state */
+    char adv_coin[64];
+    CoinUnit adv_unit;
+    char adv_rate[32];
+    AdvancedAttrs attrs;
+
+    /* History */
+    HistoryItem history[HAVOC_MAX_HISTORY];
+    int history_count;
+} AppState;
+
+static AppState g_state;
+static HINSTANCE g_hInst = NULL;
+static HWND g_hwndMain = NULL;
+static HWND g_hwndTab = NULL;
+static HWND g_hwndStatus = NULL;
+static HWND g_pages[5] = {NULL, NULL, NULL, NULL, NULL};
+static HFONT g_fontUi = NULL;
+static HFONT g_fontBold = NULL;
+static HFONT g_fontBigRmb = NULL;
+static HFONT g_fontBanner = NULL;
+static HBRUSH g_brFace = NULL;
+static int g_currentTab = 0;
+static int g_syncing = 0;
+static int g_topmost = 0;
+static WCHAR g_iniPath[MAX_PATH] = {0};
+
+/* Filtered history indices currently displayed in IDC_HIST_LIST */
+static int g_histMap[HAVOC_MAX_HISTORY];
+static int g_histMapCount = 0;
+
+/* Modal skin picker state */
+static SkinCategory g_skinCat = SKIN_RED;
+static int g_skinVisibleIdx[HAVOC_MAX_SKINS];
+static int g_skinVisibleCount = 0;
+static int g_skinModalDone = 0;
+
+/* ==================== UTF-8 <-> UTF-16 Helpers ==================== */
+
+static void utf8_to_wide(const char *u8, WCHAR *out, int out_cap) {
+    if (!out || out_cap <= 0) return;
+    if (!u8 || !u8[0]) {
+        out[0] = L'\0';
+        return;
+    }
+    int n = MultiByteToWideChar(CP_UTF8, 0, u8, -1, out, out_cap);
+    if (n <= 0) out[0] = L'\0';
+}
+
+static void wide_to_utf8(const WCHAR *w, char *out, int out_cap) {
+    if (!out || out_cap <= 0) return;
+    if (!w || !w[0]) {
+        out[0] = '\0';
+        return;
+    }
+    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, out, out_cap, NULL, NULL);
+    if (n <= 0) out[0] = '\0';
+}
+
+static void set_ctrl_utf8(HWND parent, int id, const char *u8) {
+    WCHAR buf[2048];
+    utf8_to_wide(u8, buf, (int)(sizeof(buf) / sizeof(buf[0])));
+    SetDlgItemTextW(parent, id, buf);
+}
+
+static void set_ctrl_multiline_utf8(HWND parent, int id, const char *u8) {
+    char crlf[2048];
+    size_t j = 0;
+    if (u8) {
+        for (size_t i = 0; u8[i] && j + 2 < sizeof(crlf); i++) {
+            if (u8[i] == '\n' && (i == 0 || u8[i - 1] != '\r')) {
+                crlf[j++] = '\r';
+            }
+            crlf[j++] = u8[i];
+        }
+    }
+    crlf[j] = '\0';
+    set_ctrl_utf8(parent, id, crlf);
+}
+
+static void get_ctrl_utf8(HWND parent, int id, char *out, int out_cap) {
+    WCHAR buf[1024];
+    GetDlgItemTextW(parent, id, buf, (int)(sizeof(buf) / sizeof(buf[0])));
+    wide_to_utf8(buf, out, out_cap);
+}
+
+static void set_font_recursive(HWND hwnd, HFONT font) {
+    SendMessageW(hwnd, WM_SETFONT, (WPARAM)font, TRUE);
+}
+
+static HWND make_ctrl(HWND parent, const WCHAR *cls, const char *text_u8,
+                      DWORD style, DWORD exStyle, int x, int y, int w, int h, int id) {
+    WCHAR wtext[512];
+    utf8_to_wide(text_u8 ? text_u8 : "", wtext, 512);
+    HWND hw = CreateWindowExW(exStyle, cls, wtext, style | WS_CHILD | WS_VISIBLE,
+                              x, y, w, h, parent, (HMENU)(INT_PTR)id, g_hInst, NULL);
+    if (hw && g_fontUi) set_font_recursive(hw, g_fontUi);
+    return hw;
+}
+
+static void combo_add_utf8(HWND cb, const char *u8) {
+    WCHAR w[256];
+    utf8_to_wide(u8, w, 256);
+    SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)w);
+}
+
+static void show_status(const char *msg_u8, int temporary) {
+    if (!g_hwndStatus) return;
+    WCHAR w[512];
+    utf8_to_wide(msg_u8, w, 512);
+    SendMessageW(g_hwndStatus, SB_SETTEXTW, 0, (LPARAM)w);
+    if (temporary) {
+        KillTimer(g_hwndMain, TIMER_STATUS_ID);
+        SetTimer(g_hwndMain, TIMER_STATUS_ID, 2600, NULL);
+    }
+}
+
+static int copy_utf8_to_clipboard(const char *u8) {
+    if (!u8) return 0;
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, u8, -1, NULL, 0);
+    if (wlen <= 0) return 0;
+    if (!OpenClipboard(g_hwndMain)) return 0;
+    EmptyClipboard();
+    HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, (size_t)wlen * sizeof(WCHAR));
+    if (hMem) {
+        WCHAR *ptr = (WCHAR *)GlobalLock(hMem);
+        if (ptr) {
+            MultiByteToWideChar(CP_UTF8, 0, u8, -1, ptr, wlen);
+            GlobalUnlock(hMem);
+            SetClipboardData(CF_UNICODETEXT, hMem);
+        } else {
+            GlobalFree(hMem);
+        }
+    }
+    CloseClipboard();
+    return 1;
+}
+
+/* ==================== INI Persistence ==================== */
+
+static void init_ini_path(void) {
+    WCHAR exePath[MAX_PATH];
+    DWORD len = GetModuleFileNameW(NULL, exePath, MAX_PATH);
+    if (len > 0 && len < MAX_PATH) {
+        WCHAR *slash = wcsrchr(exePath, L'\\');
+        if (slash) {
+            slash[1] = L'\0';
+            WCHAR candidate[MAX_PATH];
+            wcsncpy(candidate, exePath, MAX_PATH - 1);
+            candidate[MAX_PATH - 1] = L'\0';
+            wcsncat(candidate, L"havrate-win9x.ini", MAX_PATH - wcslen(candidate) - 1);
+            /* Test writability cleanly */
+            HANDLE hf = CreateFileW(candidate, GENERIC_WRITE, FILE_SHARE_READ, NULL,
+                                    OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (hf != INVALID_HANDLE_VALUE) {
+                CloseHandle(hf);
+                wcsncpy(g_iniPath, candidate, MAX_PATH - 1);
+                return;
+            }
+        }
+    }
+    /* Fallback to %APPDATA%\HavRate\havrate-win9x.ini */
+    WCHAR appData[MAX_PATH];
+    if (GetEnvironmentVariableW(L"APPDATA", appData, MAX_PATH) > 0) {
+        WCHAR dir[MAX_PATH];
+        wcsncpy(dir, appData, MAX_PATH - 1);
+        dir[MAX_PATH - 1] = L'\0';
+        wcsncat(dir, L"\\HavRate", MAX_PATH - wcslen(dir) - 1);
+        CreateDirectoryW(dir, NULL);
+        wcsncpy(g_iniPath, dir, MAX_PATH - 1);
+        wcsncat(g_iniPath, L"\\havrate-win9x.ini", MAX_PATH - wcslen(g_iniPath) - 1);
+    } else {
+        wcscpy(g_iniPath, L"havrate-win9x.ini");
+    }
+}
+
+static void ini_write_str(const WCHAR *sec, const WCHAR *key, const char *val_u8) {
+    WCHAR w[1024];
+    utf8_to_wide(val_u8 ? val_u8 : "", w, 1024);
+    WritePrivateProfileStringW(sec, key, w, g_iniPath);
+}
+
+static void ini_write_int(const WCHAR *sec, const WCHAR *key, int v) {
+    WCHAR w[32];
+    wsprintfW(w, L"%d", v);
+    WritePrivateProfileStringW(sec, key, w, g_iniPath);
+}
+
+static void ini_read_str(const WCHAR *sec, const WCHAR *key, const char *def_u8, char *out, int cap) {
+    WCHAR wdef[256], wbuf[1024];
+    utf8_to_wide(def_u8 ? def_u8 : "", wdef, 256);
+    GetPrivateProfileStringW(sec, key, wdef, wbuf, 1024, g_iniPath);
+    wide_to_utf8(wbuf, out, cap);
+}
+
+static int ini_read_int(const WCHAR *sec, const WCHAR *key, int def_val) {
+    return (int)GetPrivateProfileIntW(sec, key, def_val, g_iniPath);
+}
+
+static void init_default_settings(int preserve_lab) {
+    int lab_auto = g_state.auto_detect_unit;
+    int lab_sg = g_state.show_special_gold;
+    int lab_g = g_state.show_gold;
+
+    g_state.start_page = 0;
+    g_state.default_unit = UNIT_M;
+    g_state.default_rate[0] = '\0';
+    strcpy(g_state.default_abig_price, "0.5");
+    strcpy(g_state.default_tier6_price, "2");
+    g_state.default_redammo_price[0] = '\0';
+    g_state.precision = PREC_TWO;
+    g_state.rounding = ROUND_HALF_UP;
+    g_state.separator = SEP_PIPE;
+    g_state.include_special_price = 1;
+    g_state.auto_save_history = 1;
+    g_state.history_limit = 50;
+
+    if (preserve_lab) {
+        g_state.auto_detect_unit = lab_auto;
+        g_state.show_special_gold = lab_sg;
+        g_state.show_gold = lab_g;
+    } else {
+        g_state.auto_detect_unit = 0;
+        g_state.show_special_gold = 0;
+        g_state.show_gold = 0;
+    }
+}
+
+static void reset_pure_state(void) {
+    g_state.pure_coin[0] = '\0';
+    g_state.pure_unit = g_state.auto_detect_unit ? UNIT_NONE : g_state.default_unit;
+    snprintf(g_state.pure_rate, sizeof(g_state.pure_rate), "%s", g_state.default_rate);
+}
+
+static void reset_adv_state(void) {
+    g_state.adv_coin[0] = '\0';
+    g_state.adv_unit = g_state.auto_detect_unit ? UNIT_NONE : g_state.default_unit;
+    snprintf(g_state.adv_rate, sizeof(g_state.adv_rate), "%s", g_state.default_rate);
+    memset(&g_state.attrs, 0, sizeof(g_state.attrs));
+    g_state.attrs.safe_slots = 6;
+    g_state.attrs.stamina_level = 5;
+    g_state.attrs.weight_level = 5;
+    snprintf(g_state.attrs.abig_price, sizeof(g_state.attrs.abig_price), "%s", g_state.default_abig_price);
+    snprintf(g_state.attrs.tier6_price, sizeof(g_state.attrs.tier6_price), "%s", g_state.default_tier6_price);
+    snprintf(g_state.attrs.red_ammo_price, sizeof(g_state.attrs.red_ammo_price), "%s", g_state.default_redammo_price);
+    g_state.attrs.show_special_gold = g_state.show_special_gold;
+    g_state.attrs.show_gold = g_state.show_gold;
+    g_state.attrs.include_special_price = g_state.include_special_price;
+}
+
+static void save_settings(void) {
+    ini_write_int(L"Settings", L"StartPage", g_state.start_page);
+    ini_write_int(L"Settings", L"DefaultUnit", (int)g_state.default_unit);
+    ini_write_str(L"Settings", L"DefaultRate", g_state.default_rate);
+    ini_write_str(L"Settings", L"DefaultABigPrice", g_state.default_abig_price);
+    ini_write_str(L"Settings", L"DefaultTier6Price", g_state.default_tier6_price);
+    ini_write_str(L"Settings", L"DefaultRedAmmoPrice", g_state.default_redammo_price);
+    ini_write_int(L"Settings", L"Precision", (int)g_state.precision);
+    ini_write_int(L"Settings", L"Rounding", (int)g_state.rounding);
+    ini_write_int(L"Settings", L"Separator", (int)g_state.separator);
+    ini_write_int(L"Settings", L"IncludeSpecialPrice", g_state.include_special_price);
+    ini_write_int(L"Settings", L"AutoSaveHistory", g_state.auto_save_history);
+    ini_write_int(L"Settings", L"HistoryLimit", g_state.history_limit);
+    ini_write_int(L"Lab", L"AutoDetectUnit", g_state.auto_detect_unit);
+    ini_write_int(L"Lab", L"ShowSpecialGold", g_state.show_special_gold);
+    ini_write_int(L"Lab", L"ShowGold", g_state.show_gold);
+}
+
+static void save_history(void) {
+    ini_write_int(L"History", L"Count", g_state.history_count);
+    for (int i = 0; i < g_state.history_count; i++) {
+        WCHAR kt[32], kr[32], km[32];
+        wsprintfW(kt, L"T%d", i);
+        wsprintfW(kr, L"R%d", i);
+        wsprintfW(km, L"M%d", i);
+        ini_write_str(L"History", kt, g_state.history[i].timestamp);
+        ini_write_str(L"History", kr, g_state.history[i].rmb);
+        /* Escape newlines for single-line INI value */
+        char esc[1024];
+        size_t p = 0;
+        const char *src = g_state.history[i].remark;
+        for (size_t k = 0; src[k] && p + 2 < sizeof(esc); k++) {
+            if (src[k] == '\n') { esc[p++] = '\\'; esc[p++] = 'n'; }
+            else if (src[k] != '\r') esc[p++] = src[k];
+        }
+        esc[p] = '\0';
+        ini_write_str(L"History", km, esc);
+    }
+}
+
+static void load_all_state(void) {
+    init_default_settings(0);
+    g_state.start_page = ini_read_int(L"Settings", L"StartPage", 0) ? 1 : 0;
+    int du = ini_read_int(L"Settings", L"DefaultUnit", (int)UNIT_M);
+    g_state.default_unit = (du >= 0 && du <= 3) ? (CoinUnit)du : UNIT_M;
+    ini_read_str(L"Settings", L"DefaultRate", "", g_state.default_rate, sizeof(g_state.default_rate));
+    ini_read_str(L"Settings", L"DefaultABigPrice", "0.5", g_state.default_abig_price, sizeof(g_state.default_abig_price));
+    ini_read_str(L"Settings", L"DefaultTier6Price", "2", g_state.default_tier6_price, sizeof(g_state.default_tier6_price));
+    ini_read_str(L"Settings", L"DefaultRedAmmoPrice", "", g_state.default_redammo_price, sizeof(g_state.default_redammo_price));
+
+    int pr = ini_read_int(L"Settings", L"Precision", 0);
+    g_state.precision = (pr >= 0 && pr <= 2) ? (AmountPrecision)pr : PREC_TWO;
+    int rn = ini_read_int(L"Settings", L"Rounding", 0);
+    g_state.rounding = (rn >= 0 && rn <= 2) ? (AmountRounding)rn : ROUND_HALF_UP;
+    int sp = ini_read_int(L"Settings", L"Separator", 0);
+    g_state.separator = (sp >= 0 && sp <= 3) ? (RemarkSeparator)sp : SEP_PIPE;
+    g_state.include_special_price = ini_read_int(L"Settings", L"IncludeSpecialPrice", 1) ? 1 : 0;
+    g_state.auto_save_history = ini_read_int(L"Settings", L"AutoSaveHistory", 1) ? 1 : 0;
+    int hl = ini_read_int(L"Settings", L"HistoryLimit", 50);
+    g_state.history_limit = (hl == 20 || hl == 50 || hl == 100) ? hl : 50;
+
+    g_state.auto_detect_unit = ini_read_int(L"Lab", L"AutoDetectUnit", 0) ? 1 : 0;
+    g_state.show_special_gold = ini_read_int(L"Lab", L"ShowSpecialGold", 0) ? 1 : 0;
+    g_state.show_gold = ini_read_int(L"Lab", L"ShowGold", 0) ? 1 : 0;
+
+    int hc = ini_read_int(L"History", L"Count", 0);
+    if (hc < 0) hc = 0;
+    if (hc > g_state.history_limit) hc = g_state.history_limit;
+    if (hc > HAVOC_MAX_HISTORY) hc = HAVOC_MAX_HISTORY;
+    g_state.history_count = hc;
+    for (int i = 0; i < hc; i++) {
+        WCHAR kt[32], kr[32], km[32];
+        wsprintfW(kt, L"T%d", i);
+        wsprintfW(kr, L"R%d", i);
+        wsprintfW(km, L"M%d", i);
+        ini_read_str(L"History", kt, "", g_state.history[i].timestamp, sizeof(g_state.history[i].timestamp));
+        ini_read_str(L"History", kr, "", g_state.history[i].rmb, sizeof(g_state.history[i].rmb));
+        char esc[1024];
+        ini_read_str(L"History", km, "", esc, sizeof(esc));
+        size_t p = 0;
+        for (size_t k = 0; esc[k] && p + 1 < sizeof(g_state.history[i].remark); k++) {
+            if (esc[k] == '\\' && esc[k + 1] == 'n') {
+                g_state.history[i].remark[p++] = '\n';
+                k++;
+            } else {
+                g_state.history[i].remark[p++] = esc[k];
+            }
+        }
+        g_state.history[i].remark[p] = '\0';
+    }
+
+    reset_pure_state();
+    reset_adv_state();
+}
+
+static void record_history(const char *rmb, const char *remark) {
+    if (!g_state.auto_save_history) return;
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+
+    HistoryItem item;
+    snprintf(item.timestamp, sizeof(item.timestamp), "%02d-%02d %02d:%02d", st.wMonth, st.wDay, st.wHour, st.wMinute);
+    snprintf(item.rmb, sizeof(item.rmb), "%s", rmb);
+    snprintf(item.remark, sizeof(item.remark), "%s", remark);
+
+    /* Deduplicate matching remark */
+    HistoryItem next[HAVOC_MAX_HISTORY];
+    int nextCount = 0;
+    next[nextCount++] = item;
+    for (int i = 0; i < g_state.history_count && nextCount < g_state.history_limit; i++) {
+        if (strcmp(g_state.history[i].remark, remark) != 0) {
+            next[nextCount++] = g_state.history[i];
+        }
+    }
+    g_state.history_count = nextCount;
+    memcpy(g_state.history, next, (size_t)nextCount * sizeof(HistoryItem));
+    save_history();
+}
+
+/* ==================== UI Sync Forward Decls ==================== */
+
+static void sync_pure_ui(void);
+static void sync_adv_ui(void);
+static void sync_history_ui(void);
+static void sync_lab_ui(void);
+static void sync_settings_ui(void);
+
+static void sync_all_ui(void) {
+    g_state.attrs.show_special_gold = g_state.show_special_gold;
+    g_state.attrs.show_gold = g_state.show_gold;
+    g_state.attrs.include_special_price = g_state.include_special_price;
+    sync_pure_ui();
+    sync_adv_ui();
+    sync_history_ui();
+    sync_lab_ui();
+    sync_settings_ui();
+}
+
+/* ==================== Tab Switching ==================== */
+
+static void select_tab(int idx) {
+    if (idx < 0 || idx > 4) return;
+    g_currentTab = idx;
+    TabCtrl_SetCurSel(g_hwndTab, idx);
+    for (int i = 0; i < 5; i++) {
+        if (g_pages[i]) ShowWindow(g_pages[i], (i == idx) ? SW_SHOW : SW_HIDE);
+    }
+}
+
+/* ==================== Modal 40-Skin Picker ==================== */
+
+static uint32_t *get_skin_mask_ptr(SkinCategory cat) {
+    switch (cat) {
+        case SKIN_RED: return &g_state.attrs.red_mask;
+        case SKIN_SPECIAL_GOLD: return &g_state.attrs.special_gold_mask;
+        case SKIN_GOLD: return &g_state.attrs.gold_mask;
+        case SKIN_KNIFE: return &g_state.attrs.knife_mask;
+        default: return &g_state.attrs.red_mask;
+    }
+}
+
+static int *get_skin_enabled_ptr(SkinCategory cat) {
+    switch (cat) {
+        case SKIN_RED: return &g_state.attrs.has_red_skin;
+        case SKIN_SPECIAL_GOLD: return &g_state.attrs.has_special_gold;
+        case SKIN_GOLD: return &g_state.attrs.has_gold;
+        case SKIN_KNIFE: return &g_state.attrs.has_knife_skin;
+        default: return &g_state.attrs.has_red_skin;
+    }
+}
+
+static int str_contains_ci(const char *hay, const char *needle) {
+    if (!needle || !needle[0]) return 1;
+    if (!hay) return 0;
+    size_t nlen = strlen(needle);
+    for (const char *p = hay; *p; p++) {
+        size_t i = 0;
+        while (i < nlen && p[i]) {
+            char a = p[i], b = needle[i];
+            if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+            if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
+            if (a != b) break;
+            i++;
+        }
+        if (i == nlen) return 1;
+    }
+    return 0;
+}
+
+static void rebuild_skin_dialog_list(HWND dlg) {
+    char query[128];
+    get_ctrl_utf8(dlg, IDC_SKIN_SEARCH, query, sizeof(query));
+    HWND lb = GetDlgItem(dlg, IDC_SKIN_LIST);
+    int topIdx = (int)SendMessageW(lb, LB_GETTOPINDEX, 0, 0);
+    SendMessageW(lb, WM_SETREDRAW, FALSE, 0);
+    SendMessageW(lb, LB_RESETCONTENT, 0, 0);
+
+    int total = 0;
+    const SkinCatalogItem *items = havoc_skin_catalog(g_skinCat, &total);
+    uint32_t mask = *get_skin_mask_ptr(g_skinCat);
+    g_skinVisibleCount = 0;
+    int selected_total = 0;
+
+    for (int i = 0; i < total; i++) {
+        if (mask & (1U << i)) selected_total++;
+        if (str_contains_ci(items[i].name, query) || str_contains_ci(items[i].subtitle, query)) {
+            char line[256];
+            snprintf(line, sizeof(line), "[%s] %s (%s)", (mask & (1U << i)) ? "√" : "  ", items[i].name, items[i].subtitle);
+            WCHAR wline[256];
+            utf8_to_wide(line, wline, 256);
+            int row = (int)SendMessageW(lb, LB_ADDSTRING, 0, (LPARAM)wline);
+            if (mask & (1U << i)) SendMessageW(lb, LB_SETSEL, TRUE, row);
+            g_skinVisibleIdx[g_skinVisibleCount++] = i;
+        }
+    }
+    if (topIdx > 0 && topIdx < g_skinVisibleCount) {
+        SendMessageW(lb, LB_SETTOPINDEX, (WPARAM)topIdx, 0);
+    }
+    SendMessageW(lb, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(lb, NULL, TRUE);
+
+    char sum[128];
+    snprintf(sum, sizeof(sum), "已选 %d / %d 款（单击切换多选）", selected_total, total);
+    set_ctrl_utf8(dlg, IDC_SKIN_SUMMARY, sum);
+}
+
+static LRESULT CALLBACK SkinDlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+        case WM_CREATE:
+            make_ctrl(hwnd, L"STATIC", "筛选：", 0, 0, 12, 15, 42, 18, 0);
+            make_ctrl(hwnd, L"EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 54, 12, 314, 22, IDC_SKIN_SEARCH);
+            make_ctrl(hwnd, L"STATIC", "", 0, 0, 12, 42, 260, 18, IDC_SKIN_SUMMARY);
+            make_ctrl(hwnd, L"BUTTON", "清空已选", WS_TABSTOP, 0, 288, 38, 80, 24, IDC_SKIN_CLEAR);
+            make_ctrl(hwnd, L"LISTBOX", "", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_MULTIPLESEL | LBS_NOINTEGRALHEIGHT,
+                      WS_EX_CLIENTEDGE, 12, 68, 356, 278, IDC_SKIN_LIST);
+            make_ctrl(hwnd, L"BUTTON", "确定", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 288, 356, 80, 26, IDC_SKIN_OK);
+            rebuild_skin_dialog_list(hwnd);
+            return 0;
+
+        case WM_CTLCOLORSTATIC:
+            SetBkColor((HDC)wParam, GetSysColor(COLOR_3DFACE));
+            return (LRESULT)g_brFace;
+
+        case WM_COMMAND: {
+            int id = LOWORD(wParam);
+            int code = HIWORD(wParam);
+            if (id == IDC_SKIN_SEARCH && code == EN_CHANGE) {
+                rebuild_skin_dialog_list(hwnd);
+            } else if (id == IDC_SKIN_LIST && code == LBN_SELCHANGE) {
+                HWND lb = GetDlgItem(hwnd, IDC_SKIN_LIST);
+                uint32_t *mask = get_skin_mask_ptr(g_skinCat);
+                for (int i = 0; i < g_skinVisibleCount; i++) {
+                    int sel = (int)SendMessageW(lb, LB_GETSEL, (WPARAM)i, 0);
+                    int catIdx = g_skinVisibleIdx[i];
+                    if (sel > 0) *mask |= (1U << catIdx);
+                    else *mask &= ~(1U << catIdx);
+                }
+                if (*mask != 0) *get_skin_enabled_ptr(g_skinCat) = 1;
+                rebuild_skin_dialog_list(hwnd);
+            } else if (id == IDC_SKIN_CLEAR) {
+                *get_skin_mask_ptr(g_skinCat) = 0;
+                rebuild_skin_dialog_list(hwnd);
+            } else if (id == IDC_SKIN_OK || id == IDCANCEL) {
+                g_skinModalDone = 1;
+                DestroyWindow(hwnd);
+            }
+            return 0;
+        }
+
+        case WM_CLOSE:
+            g_skinModalDone = 1;
+            DestroyWindow(hwnd);
+            return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+static void open_skin_modal(SkinCategory cat) {
+    g_skinCat = cat;
+    g_skinModalDone = 0;
+
+    RECT rc;
+    GetWindowRect(g_hwndMain, &rc);
+    int w = 388, h = 420;
+    int x = rc.left + ((rc.right - rc.left) - w) / 2;
+    int y = rc.top + ((rc.bottom - rc.top) - h) / 2;
+
+    WCHAR title[64];
+    utf8_to_wide(havoc_skin_cat_title(cat), title, 64);
+
+    EnableWindow(g_hwndMain, FALSE);
+    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME, SKIN_CLASS_NAME, title,
+                               WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                               x, y, w, h, g_hwndMain, NULL, g_hInst, NULL);
+    MSG msg;
+    while (!g_skinModalDone && IsWindow(dlg) && GetMessageW(&msg, NULL, 0, 0) > 0) {
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE) {
+            DestroyWindow(dlg);
+            g_skinModalDone = 1;
+            break;
+        }
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    EnableWindow(g_hwndMain, TRUE);
+    SetForegroundWindow(g_hwndMain);
+    sync_adv_ui();
+}
+
+/* ==================== Actions ==================== */
+
+static void do_pure_copy_amount(void) {
+    CalcResult res;
+    havoc_calculate(g_state.pure_coin, g_state.pure_unit, g_state.pure_rate, NULL, NULL,
+                    g_state.precision, g_state.rounding, g_state.separator, &res);
+    if (res.status != CALC_VALID) return;
+    if (copy_utf8_to_clipboard(res.rmb_formatted)) {
+        record_history(res.rmb_formatted, res.remark);
+        sync_history_ui();
+        char msg[128];
+        snprintf(msg, sizeof(msg), "已复制金额：¥ %s", res.rmb_formatted);
+        show_status(msg, 1);
+    }
+}
+
+static void do_pure_copy_remark(void) {
+    CalcResult res;
+    havoc_calculate(g_state.pure_coin, g_state.pure_unit, g_state.pure_rate, NULL, NULL,
+                    g_state.precision, g_state.rounding, g_state.separator, &res);
+    if (res.status != CALC_VALID) return;
+    if (copy_utf8_to_clipboard(res.remark)) {
+        record_history(res.rmb_formatted, res.remark);
+        sync_history_ui();
+        show_status("已复制交易备注", 1);
+    }
+}
+
+static void do_adv_copy_amount(void) {
+    char attrs[512];
+    ExactDecimal extra;
+    havoc_format_attributes_summary(&g_state.attrs, attrs, sizeof(attrs));
+    havoc_calc_total_special_rmb(&g_state.attrs, &extra);
+    CalcResult res;
+    havoc_calculate(g_state.adv_coin, g_state.adv_unit, g_state.adv_rate, attrs, &extra,
+                    g_state.precision, g_state.rounding, g_state.separator, &res);
+    if (res.status != CALC_VALID) return;
+    if (copy_utf8_to_clipboard(res.rmb_formatted)) {
+        record_history(res.rmb_formatted, res.remark);
+        sync_history_ui();
+        char msg[128];
+        snprintf(msg, sizeof(msg), "已复制金额：¥ %s", res.rmb_formatted);
+        show_status(msg, 1);
+    }
+}
+
+static void do_adv_copy_remark(void) {
+    char attrs[512];
+    ExactDecimal extra;
+    havoc_format_attributes_summary(&g_state.attrs, attrs, sizeof(attrs));
+    havoc_calc_total_special_rmb(&g_state.attrs, &extra);
+    CalcResult res;
+    havoc_calculate(g_state.adv_coin, g_state.adv_unit, g_state.adv_rate, attrs, &extra,
+                    g_state.precision, g_state.rounding, g_state.separator, &res);
+    if (res.status != CALC_VALID) return;
+    if (copy_utf8_to_clipboard(res.remark)) {
+        record_history(res.rmb_formatted, res.remark);
+        sync_history_ui();
+        show_status("已复制完整备注", 1);
+    }
+}
+
+static void do_reset_current(void) {
+    if (g_currentTab == 0) {
+        reset_pure_state();
+        sync_pure_ui();
+        show_status("已重置纯币折算", 1);
+    } else if (g_currentTab == 1) {
+        reset_adv_state();
+        sync_adv_ui();
+        show_status("已重置进阶折算", 1);
+    }
+}
+
+static void do_toggle_topmost(void) {
+    g_topmost = !g_topmost;
+    SetWindowPos(g_hwndMain, g_topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    CheckMenuItem(GetMenu(g_hwndMain), IDM_FILE_TOPMOST, MF_BYCOMMAND | (g_topmost ? MF_CHECKED : MF_UNCHECKED));
+    show_status(g_topmost ? "窗口已置顶" : "已取消窗口置顶", 1);
+}
+
+static void show_about_dialog(void) {
+    WCHAR msg[1024], title[64];
+    utf8_to_wide("关于哈夫币折算器", title, 64);
+    utf8_to_wide(
+        "哈夫币折算器 V1.0\n\n"
+        "时代规范与技术栈：\n"
+        "  Windows 95 / 98 / 2000 · Windows Classic\n"
+        "  纯 C99 + 原生 Win32 API（零外部运行库依赖）\n\n"
+        "所有折算均在本机离线完成，基于自研大整数精确有理数引擎，"
+        "与全平台 40 款皮肤图鉴及测试向量保持 100% 一致。\n\n"
+        "天空属于哈夫克！",
+        msg, 1024);
+    MessageBoxW(g_hwndMain, msg, title, MB_OK | MB_ICONINFORMATION);
+}
+
+/* ==================== Tab Page Builders & Sync ==================== */
+
+static void sync_pure_ui(void) {
+    HWND p = g_pages[0];
+    if (!p) return;
+    g_syncing = 1;
+
+    char cur[64];
+    get_ctrl_utf8(p, IDC_PURE_COIN, cur, sizeof(cur));
+    if (strcmp(cur, g_state.pure_coin) != 0) set_ctrl_utf8(p, IDC_PURE_COIN, g_state.pure_coin);
+
+    get_ctrl_utf8(p, IDC_PURE_RATE, cur, sizeof(cur));
+    if (strcmp(cur, g_state.pure_rate) != 0) set_ctrl_utf8(p, IDC_PURE_RATE, g_state.pure_rate);
+
+    CheckRadioButton(p, IDC_PURE_UNIT_NONE, IDC_PURE_UNIT_B, IDC_PURE_UNIT_NONE + (int)g_state.pure_unit);
+    ShowWindow(GetDlgItem(p, IDC_PURE_AUTO_HINT), g_state.auto_detect_unit ? SW_SHOW : SW_HIDE);
+
+    CalcResult res;
+    havoc_calculate(g_state.pure_coin, g_state.pure_unit, g_state.pure_rate, NULL, NULL,
+                    g_state.precision, g_state.rounding, g_state.separator, &res);
+
+    int rate_invalid = 0;
+    if (g_state.pure_rate[0] != '\0') {
+        ExactDecimal rv;
+        if (!ed_parse(g_state.pure_rate, &rv) || !ed_is_positive(&rv)) rate_invalid = 1;
+    }
+    ShowWindow(GetDlgItem(p, IDC_PURE_RATE_ERR), rate_invalid ? SW_SHOW : SW_HIDE);
+
+    if (res.status == CALC_VALID) {
+        char money[140];
+        snprintf(money, sizeof(money), "¥ %s", res.rmb_formatted);
+        set_ctrl_utf8(p, IDC_PURE_RMB, money);
+        set_ctrl_utf8(p, IDC_PURE_STATUS, "折算完成，可一键复制金额或交易备注");
+        set_ctrl_multiline_utf8(p, IDC_PURE_REMARK, res.remark);
+        EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), TRUE);
+        EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), TRUE);
+    } else if (res.status == CALC_ERROR) {
+        set_ctrl_utf8(p, IDC_PURE_RMB, "输入有误");
+        set_ctrl_utf8(p, IDC_PURE_STATUS, res.error_msg);
+        set_ctrl_utf8(p, IDC_PURE_REMARK, "");
+        EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), FALSE);
+        EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), FALSE);
+    } else {
+        set_ctrl_utf8(p, IDC_PURE_RMB, "—");
+        set_ctrl_utf8(p, IDC_PURE_STATUS, "请输入哈夫币数量与比例");
+        set_ctrl_utf8(p, IDC_PURE_REMARK, "");
+        EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), FALSE);
+        EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), FALSE);
+    }
+
+    g_syncing = 0;
+}
+
+static void format_skin_label(int enabled, SkinCategory cat, uint32_t mask, char *out, size_t sz) {
+    if (!enabled) {
+        snprintf(out, sz, "未开启");
+        return;
+    }
+    int count = 0;
+    const SkinCatalogItem *items = havoc_skin_catalog(cat, &count);
+    out[0] = '\0';
+    int any = 0;
+    for (int i = 0; i < count; i++) {
+        if (mask & (1U << i)) {
+            if (any) strncat(out, "、", sz - strlen(out) - 1);
+            strncat(out, items[i].name, sz - strlen(out) - 1);
+            any = 1;
+        }
+    }
+    if (!any) snprintf(out, sz, "已开启（未指定款式）");
+}
+
+static void sync_adv_ui(void) {
+    HWND p = g_pages[1];
+    if (!p) return;
+    g_syncing = 1;
+
+    char cur[64];
+    get_ctrl_utf8(p, IDC_ADV_COIN, cur, sizeof(cur));
+    if (strcmp(cur, g_state.adv_coin) != 0) set_ctrl_utf8(p, IDC_ADV_COIN, g_state.adv_coin);
+    SendMessageW(GetDlgItem(p, IDC_ADV_UNIT), CB_SETCURSEL, (WPARAM)g_state.adv_unit, 0);
+
+    get_ctrl_utf8(p, IDC_ADV_RATE, cur, sizeof(cur));
+    if (strcmp(cur, g_state.adv_rate) != 0) set_ctrl_utf8(p, IDC_ADV_RATE, g_state.adv_rate);
+
+    int rate_invalid = 0;
+    if (g_state.adv_rate[0] != '\0') {
+        ExactDecimal rv;
+        if (!ed_parse(g_state.adv_rate, &rv) || !ed_is_positive(&rv)) rate_invalid = 1;
+    }
+    ShowWindow(GetDlgItem(p, IDC_ADV_RATE_ERR), rate_invalid ? SW_SHOW : SW_HIDE);
+
+    /* Skins */
+    CheckDlgButton(p, IDC_ADV_CB_RED, g_state.attrs.has_red_skin ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(p, IDC_ADV_CB_SGOLD, g_state.attrs.has_special_gold ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(p, IDC_ADV_CB_GOLD, g_state.attrs.has_gold ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(p, IDC_ADV_CB_KNIFE, g_state.attrs.has_knife_skin ? BST_CHECKED : BST_UNCHECKED);
+
+    char lbl[256];
+    format_skin_label(g_state.attrs.has_red_skin, SKIN_RED, g_state.attrs.red_mask, lbl, sizeof(lbl));
+    set_ctrl_utf8(p, IDC_ADV_LBL_RED, lbl);
+    format_skin_label(g_state.attrs.has_special_gold, SKIN_SPECIAL_GOLD, g_state.attrs.special_gold_mask, lbl, sizeof(lbl));
+    set_ctrl_utf8(p, IDC_ADV_LBL_SGOLD, lbl);
+    format_skin_label(g_state.attrs.has_gold, SKIN_GOLD, g_state.attrs.gold_mask, lbl, sizeof(lbl));
+    set_ctrl_utf8(p, IDC_ADV_LBL_GOLD, lbl);
+    format_skin_label(g_state.attrs.has_knife_skin, SKIN_KNIFE, g_state.attrs.knife_mask, lbl, sizeof(lbl));
+    set_ctrl_utf8(p, IDC_ADV_LBL_KNIFE, lbl);
+
+    EnableWindow(GetDlgItem(p, IDC_ADV_CB_SGOLD), g_state.show_special_gold ? TRUE : FALSE);
+    EnableWindow(GetDlgItem(p, IDC_ADV_BTN_SGOLD), g_state.show_special_gold ? TRUE : FALSE);
+    EnableWindow(GetDlgItem(p, IDC_ADV_CB_GOLD), g_state.show_gold ? TRUE : FALSE);
+    EnableWindow(GetDlgItem(p, IDC_ADV_BTN_GOLD), g_state.show_gold ? TRUE : FALSE);
+
+    /* SafeBox & Base */
+    int safeIdx = (g_state.attrs.safe_slots == 2) ? 0 : (g_state.attrs.safe_slots == 4 ? 1 : (g_state.attrs.safe_slots == 9 ? 3 : 2));
+    SendMessageW(GetDlgItem(p, IDC_ADV_SAFE), CB_SETCURSEL, (WPARAM)safeIdx, 0);
+    CheckDlgButton(p, IDC_ADV_CB_TRIAL, g_state.attrs.has_trial_card ? BST_CHECKED : BST_UNCHECKED);
+    EnableWindow(GetDlgItem(p, IDC_ADV_TRIAL_CNT), g_state.attrs.has_trial_card ? TRUE : FALSE);
+    get_ctrl_utf8(p, IDC_ADV_TRIAL_CNT, cur, sizeof(cur));
+    if (strcmp(cur, g_state.attrs.trial_card_count) != 0) set_ctrl_utf8(p, IDC_ADV_TRIAL_CNT, g_state.attrs.trial_card_count);
+
+    SendMessageW(GetDlgItem(p, IDC_ADV_STAMINA), CB_SETCURSEL, (WPARAM)(g_state.attrs.stamina_level - 1), 0);
+    SendMessageW(GetDlgItem(p, IDC_ADV_WEIGHT), CB_SETCURSEL, (WPARAM)(g_state.attrs.weight_level - 1), 0);
+    SendMessageW(GetDlgItem(p, IDC_ADV_DIVING), CB_SETCURSEL, (WPARAM)g_state.attrs.diving_level, 0);
+    SendMessageW(GetDlgItem(p, IDC_ADV_DECONTAM), CB_SETCURSEL, (WPARAM)g_state.attrs.decontam_level, 0);
+
+    /* Special Items */
+    CheckDlgButton(p, IDC_ADV_CB_ABIG, g_state.attrs.has_abig_ammo ? BST_CHECKED : BST_UNCHECKED);
+    EnableWindow(GetDlgItem(p, IDC_ADV_ABIG_CNT), g_state.attrs.has_abig_ammo ? TRUE : FALSE);
+    EnableWindow(GetDlgItem(p, IDC_ADV_ABIG_PRICE), g_state.attrs.has_abig_ammo ? TRUE : FALSE);
+    get_ctrl_utf8(p, IDC_ADV_ABIG_CNT, cur, sizeof(cur));
+    if (strcmp(cur, g_state.attrs.abig_count) != 0) set_ctrl_utf8(p, IDC_ADV_ABIG_CNT, g_state.attrs.abig_count);
+    get_ctrl_utf8(p, IDC_ADV_ABIG_PRICE, cur, sizeof(cur));
+    if (strcmp(cur, g_state.attrs.abig_price) != 0) set_ctrl_utf8(p, IDC_ADV_ABIG_PRICE, g_state.attrs.abig_price);
+
+    CheckDlgButton(p, IDC_ADV_CB_TIER6, g_state.attrs.has_tier6_armor ? BST_CHECKED : BST_UNCHECKED);
+    EnableWindow(GetDlgItem(p, IDC_ADV_TIER6_CNT), g_state.attrs.has_tier6_armor ? TRUE : FALSE);
+    EnableWindow(GetDlgItem(p, IDC_ADV_TIER6_PRICE), g_state.attrs.has_tier6_armor ? TRUE : FALSE);
+    get_ctrl_utf8(p, IDC_ADV_TIER6_CNT, cur, sizeof(cur));
+    if (strcmp(cur, g_state.attrs.tier6_count) != 0) set_ctrl_utf8(p, IDC_ADV_TIER6_CNT, g_state.attrs.tier6_count);
+    get_ctrl_utf8(p, IDC_ADV_TIER6_PRICE, cur, sizeof(cur));
+    if (strcmp(cur, g_state.attrs.tier6_price) != 0) set_ctrl_utf8(p, IDC_ADV_TIER6_PRICE, g_state.attrs.tier6_price);
+
+    CheckDlgButton(p, IDC_ADV_CB_REDAMMO, g_state.attrs.has_red_ammo ? BST_CHECKED : BST_UNCHECKED);
+    EnableWindow(GetDlgItem(p, IDC_ADV_REDAMMO_CNT), g_state.attrs.has_red_ammo ? TRUE : FALSE);
+    EnableWindow(GetDlgItem(p, IDC_ADV_REDAMMO_PRICE), g_state.attrs.has_red_ammo ? TRUE : FALSE);
+    get_ctrl_utf8(p, IDC_ADV_REDAMMO_CNT, cur, sizeof(cur));
+    if (strcmp(cur, g_state.attrs.red_ammo_count) != 0) set_ctrl_utf8(p, IDC_ADV_REDAMMO_CNT, g_state.attrs.red_ammo_count);
+    get_ctrl_utf8(p, IDC_ADV_REDAMMO_PRICE, cur, sizeof(cur));
+    if (strcmp(cur, g_state.attrs.red_ammo_price) != 0) set_ctrl_utf8(p, IDC_ADV_REDAMMO_PRICE, g_state.attrs.red_ammo_price);
+
+    ExactDecimal s1, s2, s3;
+    char sbuf[64], sstr[48];
+    havoc_calc_special_subtotal(g_state.attrs.has_abig_ammo, g_state.attrs.abig_count, g_state.attrs.abig_price, &s1);
+    if (ed_is_positive(&s1)) { ed_clean_string(&s1, sstr, sizeof(sstr)); snprintf(sbuf, sizeof(sbuf), "+¥%s", sstr); } else sbuf[0] = '\0';
+    set_ctrl_utf8(p, IDC_ADV_ABIG_SUB, sbuf);
+
+    havoc_calc_special_subtotal(g_state.attrs.has_tier6_armor, g_state.attrs.tier6_count, g_state.attrs.tier6_price, &s2);
+    if (ed_is_positive(&s2)) { ed_clean_string(&s2, sstr, sizeof(sstr)); snprintf(sbuf, sizeof(sbuf), "+¥%s", sstr); } else sbuf[0] = '\0';
+    set_ctrl_utf8(p, IDC_ADV_TIER6_SUB, sbuf);
+
+    havoc_calc_special_subtotal(g_state.attrs.has_red_ammo, g_state.attrs.red_ammo_count, g_state.attrs.red_ammo_price, &s3);
+    if (ed_is_positive(&s3)) { ed_clean_string(&s3, sstr, sizeof(sstr)); snprintf(sbuf, sizeof(sbuf), "+¥%s", sstr); } else sbuf[0] = '\0';
+    set_ctrl_utf8(p, IDC_ADV_REDAMMO_SUB, sbuf);
+
+    /* Result */
+    char attrs[512];
+    ExactDecimal extra;
+    havoc_format_attributes_summary(&g_state.attrs, attrs, sizeof(attrs));
+    havoc_calc_total_special_rmb(&g_state.attrs, &extra);
+    CalcResult res;
+    havoc_calculate(g_state.adv_coin, g_state.adv_unit, g_state.adv_rate, attrs, &extra,
+                    g_state.precision, g_state.rounding, g_state.separator, &res);
+
+    if (res.status == CALC_VALID) {
+        char money[140];
+        snprintf(money, sizeof(money), "¥ %s", res.rmb_formatted);
+        set_ctrl_utf8(p, IDC_ADV_RMB, money);
+        set_ctrl_utf8(p, IDC_ADV_BREAKDOWN, res.breakdown);
+        set_ctrl_multiline_utf8(p, IDC_ADV_REMARK, res.remark);
+        EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), TRUE);
+        EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), TRUE);
+    } else if (res.status == CALC_ERROR) {
+        set_ctrl_utf8(p, IDC_ADV_RMB, "输入有误");
+        set_ctrl_utf8(p, IDC_ADV_BREAKDOWN, res.error_msg);
+        set_ctrl_utf8(p, IDC_ADV_REMARK, res.error_msg);
+        EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), FALSE);
+        EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), FALSE);
+    } else {
+        set_ctrl_utf8(p, IDC_ADV_RMB, "—");
+        set_ctrl_utf8(p, IDC_ADV_BREAKDOWN, "");
+        set_ctrl_utf8(p, IDC_ADV_REMARK, "填写哈夫币数量与比例后自动生成交易备注");
+        EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), FALSE);
+        EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), FALSE);
+    }
+
+    g_syncing = 0;
+}
+
+static void sync_history_ui(void) {
+    HWND p = g_pages[2];
+    if (!p) return;
+
+    char query[128];
+    get_ctrl_utf8(p, IDC_HIST_SEARCH, query, sizeof(query));
+    HWND lb = GetDlgItem(p, IDC_HIST_LIST);
+    SendMessageW(lb, LB_RESETCONTENT, 0, 0);
+    g_histMapCount = 0;
+
+    for (int i = 0; i < g_state.history_count; i++) {
+        HistoryItem *it = &g_state.history[i];
+        if (str_contains_ci(it->remark, query) || str_contains_ci(it->rmb, query) || str_contains_ci(it->timestamp, query)) {
+            char flat[512];
+            size_t j = 0;
+            for (size_t k = 0; it->remark[k] && j + 4 < sizeof(flat); k++) {
+                if (it->remark[k] == '\n') { flat[j++] = ' '; flat[j++] = '|'; flat[j++] = ' '; }
+                else flat[j++] = it->remark[k];
+            }
+            flat[j] = '\0';
+            char line[640];
+            snprintf(line, sizeof(line), "[%s]  ¥%s  —  %s", it->timestamp, it->rmb, flat);
+            WCHAR wline[640];
+            utf8_to_wide(line, wline, 640);
+            SendMessageW(lb, LB_ADDSTRING, 0, (LPARAM)wline);
+            g_histMap[g_histMapCount++] = i;
+        }
+    }
+
+    char cnt[128];
+    snprintf(cnt, sizeof(cnt), "共 %d 条记录（上限 %d 条 · 双击复制备注）", g_state.history_count, g_state.history_limit);
+    set_ctrl_utf8(p, IDC_HIST_COUNT, cnt);
+    EnableWindow(GetDlgItem(p, IDC_HIST_CLEAR), g_state.history_count > 0 ? TRUE : FALSE);
+}
+
+static void sync_lab_ui(void) {
+    HWND p = g_pages[3];
+    if (!p) return;
+    g_syncing = 1;
+    CheckDlgButton(p, IDC_LAB_AUTO_UNIT, g_state.auto_detect_unit ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(p, IDC_LAB_SPEC_GOLD, g_state.show_special_gold ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(p, IDC_LAB_GOLD, g_state.show_gold ? BST_CHECKED : BST_UNCHECKED);
+    g_syncing = 0;
+}
+
+static void sync_settings_ui(void) {
+    HWND p = g_pages[4];
+    if (!p) return;
+    g_syncing = 1;
+
+    SendMessageW(GetDlgItem(p, IDC_SET_START_PAGE), CB_SETCURSEL, (WPARAM)g_state.start_page, 0);
+    SendMessageW(GetDlgItem(p, IDC_SET_DEF_UNIT), CB_SETCURSEL, (WPARAM)g_state.default_unit, 0);
+
+    char cur[64];
+    get_ctrl_utf8(p, IDC_SET_DEF_RATE, cur, sizeof(cur));
+    if (strcmp(cur, g_state.default_rate) != 0) set_ctrl_utf8(p, IDC_SET_DEF_RATE, g_state.default_rate);
+    get_ctrl_utf8(p, IDC_SET_DEF_ABIG, cur, sizeof(cur));
+    if (strcmp(cur, g_state.default_abig_price) != 0) set_ctrl_utf8(p, IDC_SET_DEF_ABIG, g_state.default_abig_price);
+    get_ctrl_utf8(p, IDC_SET_DEF_TIER6, cur, sizeof(cur));
+    if (strcmp(cur, g_state.default_tier6_price) != 0) set_ctrl_utf8(p, IDC_SET_DEF_TIER6, g_state.default_tier6_price);
+    get_ctrl_utf8(p, IDC_SET_DEF_REDAMMO, cur, sizeof(cur));
+    if (strcmp(cur, g_state.default_redammo_price) != 0) set_ctrl_utf8(p, IDC_SET_DEF_REDAMMO, g_state.default_redammo_price);
+
+    SendMessageW(GetDlgItem(p, IDC_SET_PREC), CB_SETCURSEL, (WPARAM)g_state.precision, 0);
+    SendMessageW(GetDlgItem(p, IDC_SET_ROUND), CB_SETCURSEL, (WPARAM)g_state.rounding, 0);
+    SendMessageW(GetDlgItem(p, IDC_SET_SEP), CB_SETCURSEL, (WPARAM)g_state.separator, 0);
+
+    CalcResult sample;
+    havoc_calculate("53.05", UNIT_M, "53", NULL, NULL, g_state.precision, g_state.rounding, g_state.separator, &sample);
+    if (sample.status == CALC_VALID) {
+        char flat[256];
+        size_t j = 0;
+        for (size_t k = 0; sample.remark[k] && j + 4 < sizeof(flat); k++) {
+            if (sample.remark[k] == '\n') { flat[j++] = ' '; flat[j++] = '/'; flat[j++] = ' '; }
+            else flat[j++] = sample.remark[k];
+        }
+        flat[j] = '\0';
+        char line[384];
+        snprintf(line, sizeof(line), "示例（53.05M 按 1:53）：¥%s   |   预览：%s", sample.rmb_formatted, flat);
+        set_ctrl_utf8(p, IDC_SET_SAMPLE, line);
+    }
+
+    CheckDlgButton(p, IDC_SET_INC_PRICE, g_state.include_special_price ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(p, IDC_SET_AUTO_HIST, g_state.auto_save_history ? BST_CHECKED : BST_UNCHECKED);
+    int lIdx = (g_state.history_limit == 20) ? 0 : (g_state.history_limit == 100 ? 2 : 1);
+    SendMessageW(GetDlgItem(p, IDC_SET_HIST_LIMIT), CB_SETCURSEL, (WPARAM)lIdx, 0);
+    EnableWindow(GetDlgItem(p, IDC_SET_CLEAR_HIST), g_state.history_count > 0 ? TRUE : FALSE);
+
+    g_syncing = 0;
+}
+
+/* ==================== Child Page Window Proc ==================== */
+
+static LRESULT CALLBACK PageProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+        case WM_CTLCOLORSTATIC: {
+            HDC hdc = (HDC)wParam;
+            int id = GetDlgCtrlID((HWND)lParam);
+            SetBkColor(hdc, GetSysColor(COLOR_3DFACE));
+            if (id == IDC_PURE_RMB || id == IDC_ADV_RMB) {
+                SetTextColor(hdc, RGB(0, 0, 128));
+            } else if (id == IDC_PURE_RATE_ERR || id == IDC_ADV_RATE_ERR) {
+                SetTextColor(hdc, RGB(192, 0, 0));
+            } else if (id == IDC_PURE_AUTO_HINT || id == IDC_SET_SAMPLE) {
+                SetTextColor(hdc, RGB(0, 64, 144));
+            } else {
+                SetTextColor(hdc, GetSysColor(COLOR_WINDOWTEXT));
+            }
+            return (LRESULT)g_brFace;
+        }
+
+        case WM_COMMAND: {
+            if (g_syncing) return 0;
+            int id = LOWORD(wParam);
+            int code = HIWORD(wParam);
+
+            /* --- Pure Tab --- */
+            if (id == IDC_PURE_COIN && code == EN_CHANGE) {
+                char raw[64];
+                get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                if (g_state.auto_detect_unit) {
+                    CoinUnit det = g_state.pure_unit;
+                    if (havoc_parse_coin_input(raw, g_state.pure_coin, sizeof(g_state.pure_coin), &det)) {
+                        g_state.pure_unit = det;
+                    }
+                } else {
+                    havoc_sanitize_decimal(raw, g_state.pure_coin, sizeof(g_state.pure_coin));
+                }
+                sync_pure_ui();
+            } else if (id >= IDC_PURE_UNIT_NONE && id <= IDC_PURE_UNIT_B && code == BN_CLICKED) {
+                g_state.pure_unit = (CoinUnit)(id - IDC_PURE_UNIT_NONE);
+                sync_pure_ui();
+            } else if (id == IDC_PURE_RATE && code == EN_CHANGE) {
+                char raw[32];
+                get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_decimal(raw, g_state.pure_rate, sizeof(g_state.pure_rate));
+                sync_pure_ui();
+            } else if (id == IDC_PURE_COPY_AMT) {
+                do_pure_copy_amount();
+            } else if (id == IDC_PURE_COPY_RMK) {
+                do_pure_copy_remark();
+            } else if (id == IDC_PURE_RESET) {
+                do_reset_current();
+            }
+            /* --- Advanced Tab --- */
+            else if (id == IDC_ADV_COIN && code == EN_CHANGE) {
+                char raw[64];
+                get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                if (g_state.auto_detect_unit) {
+                    CoinUnit det = g_state.adv_unit;
+                    if (havoc_parse_coin_input(raw, g_state.adv_coin, sizeof(g_state.adv_coin), &det)) {
+                        g_state.adv_unit = det;
+                    }
+                } else {
+                    havoc_sanitize_decimal(raw, g_state.adv_coin, sizeof(g_state.adv_coin));
+                }
+                sync_adv_ui();
+            } else if (id == IDC_ADV_UNIT && code == CBN_SELCHANGE) {
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel <= 3) g_state.adv_unit = (CoinUnit)sel;
+                sync_adv_ui();
+            } else if (id == IDC_ADV_RATE && code == EN_CHANGE) {
+                char raw[32];
+                get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_decimal(raw, g_state.adv_rate, sizeof(g_state.adv_rate));
+                sync_adv_ui();
+            } else if (id == IDC_ADV_RESET) {
+                do_reset_current();
+            } else if (id == IDC_ADV_CB_RED) { g_state.attrs.has_red_skin = IsDlgButtonChecked(hwnd, id) == BST_CHECKED; sync_adv_ui(); }
+            else if (id == IDC_ADV_CB_SGOLD) { g_state.attrs.has_special_gold = IsDlgButtonChecked(hwnd, id) == BST_CHECKED; sync_adv_ui(); }
+            else if (id == IDC_ADV_CB_GOLD) { g_state.attrs.has_gold = IsDlgButtonChecked(hwnd, id) == BST_CHECKED; sync_adv_ui(); }
+            else if (id == IDC_ADV_CB_KNIFE) { g_state.attrs.has_knife_skin = IsDlgButtonChecked(hwnd, id) == BST_CHECKED; sync_adv_ui(); }
+            else if (id == IDC_ADV_BTN_RED) { open_skin_modal(SKIN_RED); }
+            else if (id == IDC_ADV_BTN_SGOLD) { open_skin_modal(SKIN_SPECIAL_GOLD); }
+            else if (id == IDC_ADV_BTN_GOLD) { open_skin_modal(SKIN_GOLD); }
+            else if (id == IDC_ADV_BTN_KNIFE) { open_skin_modal(SKIN_KNIFE); }
+            else if (id == IDC_ADV_SAFE && code == CBN_SELCHANGE) {
+                static const int map[4] = {2, 4, 6, 9};
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < 4) g_state.attrs.safe_slots = map[sel];
+                sync_adv_ui();
+            } else if (id == IDC_ADV_CB_TRIAL) {
+                g_state.attrs.has_trial_card = IsDlgButtonChecked(hwnd, id) == BST_CHECKED;
+                sync_adv_ui();
+            } else if (id == IDC_ADV_TRIAL_CNT && code == EN_CHANGE) {
+                char raw[16]; get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_int(raw, 4, g_state.attrs.trial_card_count, sizeof(g_state.attrs.trial_card_count));
+                sync_adv_ui();
+            } else if (id == IDC_ADV_STAMINA && code == CBN_SELCHANGE) {
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < 7) g_state.attrs.stamina_level = sel + 1;
+                sync_adv_ui();
+            } else if (id == IDC_ADV_WEIGHT && code == CBN_SELCHANGE) {
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < 7) g_state.attrs.weight_level = sel + 1;
+                sync_adv_ui();
+            } else if (id == IDC_ADV_DIVING && code == CBN_SELCHANGE) {
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel <= 3) g_state.attrs.diving_level = sel;
+                sync_adv_ui();
+            } else if (id == IDC_ADV_DECONTAM && code == CBN_SELCHANGE) {
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel <= 3) g_state.attrs.decontam_level = sel;
+                sync_adv_ui();
+            } else if (id == IDC_ADV_CB_ABIG) { g_state.attrs.has_abig_ammo = IsDlgButtonChecked(hwnd, id) == BST_CHECKED; sync_adv_ui(); }
+            else if (id == IDC_ADV_ABIG_CNT && code == EN_CHANGE) {
+                char raw[16]; get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_int(raw, 6, g_state.attrs.abig_count, sizeof(g_state.attrs.abig_count)); sync_adv_ui();
+            } else if (id == IDC_ADV_ABIG_PRICE && code == EN_CHANGE) {
+                char raw[32]; get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_decimal(raw, g_state.attrs.abig_price, sizeof(g_state.attrs.abig_price)); sync_adv_ui();
+            } else if (id == IDC_ADV_CB_TIER6) { g_state.attrs.has_tier6_armor = IsDlgButtonChecked(hwnd, id) == BST_CHECKED; sync_adv_ui(); }
+            else if (id == IDC_ADV_TIER6_CNT && code == EN_CHANGE) {
+                char raw[16]; get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_int(raw, 6, g_state.attrs.tier6_count, sizeof(g_state.attrs.tier6_count)); sync_adv_ui();
+            } else if (id == IDC_ADV_TIER6_PRICE && code == EN_CHANGE) {
+                char raw[32]; get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_decimal(raw, g_state.attrs.tier6_price, sizeof(g_state.attrs.tier6_price)); sync_adv_ui();
+            } else if (id == IDC_ADV_CB_REDAMMO) { g_state.attrs.has_red_ammo = IsDlgButtonChecked(hwnd, id) == BST_CHECKED; sync_adv_ui(); }
+            else if (id == IDC_ADV_REDAMMO_CNT && code == EN_CHANGE) {
+                char raw[16]; get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_int(raw, 6, g_state.attrs.red_ammo_count, sizeof(g_state.attrs.red_ammo_count)); sync_adv_ui();
+            } else if (id == IDC_ADV_REDAMMO_PRICE && code == EN_CHANGE) {
+                char raw[32]; get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_decimal(raw, g_state.attrs.red_ammo_price, sizeof(g_state.attrs.red_ammo_price)); sync_adv_ui();
+            } else if (id == IDC_ADV_COPY_RMK) { do_adv_copy_remark(); }
+            else if (id == IDC_ADV_COPY_AMT) { do_adv_copy_amount(); }
+
+            /* --- History Tab --- */
+            else if (id == IDC_HIST_SEARCH && code == EN_CHANGE) {
+                sync_history_ui();
+            } else if ((id == IDC_HIST_COPY_RMK) || (id == IDC_HIST_LIST && code == LBN_DBLCLK)) {
+                int sel = (int)SendMessageW(GetDlgItem(hwnd, IDC_HIST_LIST), LB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < g_histMapCount) {
+                    if (copy_utf8_to_clipboard(g_state.history[g_histMap[sel]].remark)) show_status("已复制历史备注", 1);
+                }
+            } else if (id == IDC_HIST_COPY_AMT) {
+                int sel = (int)SendMessageW(GetDlgItem(hwnd, IDC_HIST_LIST), LB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < g_histMapCount) {
+                    const char *rmb = g_state.history[g_histMap[sel]].rmb;
+                    if (copy_utf8_to_clipboard(rmb)) {
+                        char m[96]; snprintf(m, sizeof(m), "已复制历史金额：¥ %s", rmb);
+                        show_status(m, 1);
+                    }
+                }
+            } else if (id == IDC_HIST_DELETE) {
+                int sel = (int)SendMessageW(GetDlgItem(hwnd, IDC_HIST_LIST), LB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < g_histMapCount) {
+                    int idx = g_histMap[sel];
+                    for (int i = idx; i + 1 < g_state.history_count; i++) g_state.history[i] = g_state.history[i + 1];
+                    g_state.history_count--;
+                    save_history();
+                    sync_history_ui();
+                    sync_settings_ui();
+                }
+            } else if (id == IDC_HIST_CLEAR || id == IDC_SET_CLEAR_HIST) {
+                if (g_state.history_count > 0) {
+                    WCHAR q[128], t[64];
+                    utf8_to_wide("确定要清空全部折算历史记录吗？", q, 128);
+                    utf8_to_wide("清空历史记录", t, 64);
+                    if (MessageBoxW(g_hwndMain, q, t, MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                        g_state.history_count = 0;
+                        save_history();
+                        sync_history_ui();
+                        sync_settings_ui();
+                        show_status("已清空全部历史记录", 1);
+                    }
+                }
+            }
+
+            /* --- Lab Tab --- */
+            else if (id == IDC_LAB_AUTO_UNIT) {
+                g_state.auto_detect_unit = IsDlgButtonChecked(hwnd, id) == BST_CHECKED;
+                save_settings(); sync_all_ui();
+            } else if (id == IDC_LAB_SPEC_GOLD) {
+                g_state.show_special_gold = IsDlgButtonChecked(hwnd, id) == BST_CHECKED;
+                save_settings(); sync_all_ui();
+            } else if (id == IDC_LAB_GOLD) {
+                g_state.show_gold = IsDlgButtonChecked(hwnd, id) == BST_CHECKED;
+                save_settings(); sync_all_ui();
+            }
+
+            /* --- Settings Tab --- */
+            else if (id == IDC_SET_START_PAGE && code == CBN_SELCHANGE) {
+                g_state.start_page = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0) == 1 ? 1 : 0;
+                save_settings();
+            } else if (id == IDC_SET_DEF_UNIT && code == CBN_SELCHANGE) {
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel <= 3) {
+                    g_state.default_unit = (CoinUnit)sel;
+                    if (g_state.pure_coin[0] == '\0') g_state.pure_unit = g_state.default_unit;
+                    if (g_state.adv_coin[0] == '\0') g_state.adv_unit = g_state.default_unit;
+                    save_settings(); sync_all_ui();
+                }
+            } else if (id == IDC_SET_DEF_RATE && code == EN_CHANGE) {
+                char raw[32], oldDef[32];
+                strcpy(oldDef, g_state.default_rate);
+                get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_decimal(raw, g_state.default_rate, sizeof(g_state.default_rate));
+                if (g_state.pure_rate[0] == '\0' || strcmp(g_state.pure_rate, oldDef) == 0) strcpy(g_state.pure_rate, g_state.default_rate);
+                if (g_state.adv_rate[0] == '\0' || strcmp(g_state.adv_rate, oldDef) == 0) strcpy(g_state.adv_rate, g_state.default_rate);
+                save_settings(); sync_all_ui();
+            } else if (id == IDC_SET_DEF_ABIG && code == EN_CHANGE) {
+                char raw[32], old[32]; strcpy(old, g_state.default_abig_price);
+                get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_decimal(raw, g_state.default_abig_price, sizeof(g_state.default_abig_price));
+                if (g_state.attrs.abig_price[0] == '\0' || strcmp(g_state.attrs.abig_price, old) == 0) strcpy(g_state.attrs.abig_price, g_state.default_abig_price);
+                save_settings(); sync_all_ui();
+            } else if (id == IDC_SET_DEF_TIER6 && code == EN_CHANGE) {
+                char raw[32], old[32]; strcpy(old, g_state.default_tier6_price);
+                get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_decimal(raw, g_state.default_tier6_price, sizeof(g_state.default_tier6_price));
+                if (g_state.attrs.tier6_price[0] == '\0' || strcmp(g_state.attrs.tier6_price, old) == 0) strcpy(g_state.attrs.tier6_price, g_state.default_tier6_price);
+                save_settings(); sync_all_ui();
+            } else if (id == IDC_SET_DEF_REDAMMO && code == EN_CHANGE) {
+                char raw[32], old[32]; strcpy(old, g_state.default_redammo_price);
+                get_ctrl_utf8(hwnd, id, raw, sizeof(raw));
+                havoc_sanitize_decimal(raw, g_state.default_redammo_price, sizeof(g_state.default_redammo_price));
+                if (g_state.attrs.red_ammo_price[0] == '\0' || strcmp(g_state.attrs.red_ammo_price, old) == 0) strcpy(g_state.attrs.red_ammo_price, g_state.default_redammo_price);
+                save_settings(); sync_all_ui();
+            } else if (id == IDC_SET_PREC && code == CBN_SELCHANGE) {
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel <= 2) { g_state.precision = (AmountPrecision)sel; save_settings(); sync_all_ui(); }
+            } else if (id == IDC_SET_ROUND && code == CBN_SELCHANGE) {
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel <= 2) { g_state.rounding = (AmountRounding)sel; save_settings(); sync_all_ui(); }
+            } else if (id == IDC_SET_SEP && code == CBN_SELCHANGE) {
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel <= 3) { g_state.separator = (RemarkSeparator)sel; save_settings(); sync_all_ui(); }
+            } else if (id == IDC_SET_INC_PRICE) {
+                g_state.include_special_price = IsDlgButtonChecked(hwnd, id) == BST_CHECKED;
+                save_settings(); sync_all_ui();
+            } else if (id == IDC_SET_AUTO_HIST) {
+                g_state.auto_save_history = IsDlgButtonChecked(hwnd, id) == BST_CHECKED;
+                save_settings();
+            } else if (id == IDC_SET_HIST_LIMIT && code == CBN_SELCHANGE) {
+                static const int opts[3] = {20, 50, 100};
+                int sel = (int)SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < 3) {
+                    g_state.history_limit = opts[sel];
+                    if (g_state.history_count > g_state.history_limit) {
+                        g_state.history_count = g_state.history_limit;
+                        save_history();
+                    }
+                    save_settings(); sync_history_ui();
+                }
+            } else if (id == IDC_SET_RESET_DEF) {
+                WCHAR q[160], t[64];
+                utf8_to_wide("将「设置」中的所有偏好恢复为默认值（不影响历史记录与实验室开关）？", q, 160);
+                utf8_to_wide("恢复默认设置", t, 64);
+                if (MessageBoxW(g_hwndMain, q, t, MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                    init_default_settings(1);
+                    reset_pure_state();
+                    reset_adv_state();
+                    save_settings();
+                    sync_all_ui();
+                    show_status("已恢复默认设置", 1);
+                }
+            }
+            return 0;
+        }
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+static HWND create_page_container(int x, int y, int w, int h) {
+    return CreateWindowExW(0, L"HavRateClassicPage", L"", WS_CHILD | WS_CLIPCHILDREN,
+                           x, y, w, h, g_hwndMain, NULL, g_hInst, NULL);
+}
+
+static void build_pure_page(HWND p) {
+    make_ctrl(p, L"STATIC", "现金不够使？在这算算吧！", 0, 0, 12, 8, 360, 18, 0);
+    make_ctrl(p, L"BUTTON", "重置输入", WS_TABSTOP, 0, 536, 4, 88, 24, IDC_PURE_RESET);
+
+    make_ctrl(p, L"BUTTON", "折算参数", BS_GROUPBOX, 0, 12, 32, 612, 146, 0);
+    make_ctrl(p, L"STATIC", "哈夫币数量：", 0, 0, 28, 56, 84, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 114, 52, 220, 22, IDC_PURE_COIN);
+
+    make_ctrl(p, L"STATIC", "数量单位：", 0, 0, 28, 86, 84, 18, 0);
+    make_ctrl(p, L"BUTTON", "无", WS_GROUP | WS_TABSTOP | BS_AUTORADIOBUTTON, 0, 114, 84, 48, 20, IDC_PURE_UNIT_NONE);
+    make_ctrl(p, L"BUTTON", "K(千)", WS_TABSTOP | BS_AUTORADIOBUTTON, 0, 168, 84, 68, 20, IDC_PURE_UNIT_K);
+    make_ctrl(p, L"BUTTON", "M(百万)", WS_TABSTOP | BS_AUTORADIOBUTTON, 0, 242, 84, 78, 20, IDC_PURE_UNIT_M);
+    make_ctrl(p, L"BUTTON", "B(十亿)", WS_TABSTOP | BS_AUTORADIOBUTTON, 0, 326, 84, 80, 20, IDC_PURE_UNIT_B);
+
+    make_ctrl(p, L"STATIC", "已开启单位自动识别：可直接输入 53M、530K、1.2B", 0, 0, 114, 108, 380, 18, IDC_PURE_AUTO_HINT);
+
+    make_ctrl(p, L"STATIC", "折算比例：", 0, 0, 28, 136, 84, 18, 0);
+    make_ctrl(p, L"STATIC", "1 :", 0, 0, 114, 136, 22, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 138, 132, 120, 22, IDC_PURE_RATE);
+    make_ctrl(p, L"STATIC", "万", 0, 0, 264, 136, 24, 18, 0);
+    make_ctrl(p, L"STATIC", "比例必须大于 0", 0, 0, 296, 136, 150, 18, IDC_PURE_RATE_ERR);
+
+    make_ctrl(p, L"BUTTON", "折算结果", BS_GROUPBOX, 0, 12, 188, 612, 234, 0);
+    HWND hRmb = make_ctrl(p, L"STATIC", "—", 0, 0, 28, 212, 560, 42, IDC_PURE_RMB);
+    set_font_recursive(hRmb, g_fontBigRmb);
+    make_ctrl(p, L"STATIC", "请输入哈夫币数量与比例", 0, 0, 28, 260, 560, 18, IDC_PURE_STATUS);
+    make_ctrl(p, L"STATIC", "结构化交易备注：", 0, 0, 28, 286, 140, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_MULTILINE | ES_READONLY | WS_VSCROLL, WS_EX_CLIENTEDGE, 28, 306, 580, 62, IDC_PURE_REMARK);
+    make_ctrl(p, L"BUTTON", "复制金额 (Ctrl+Shift+C)", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 28, 380, 174, 28, IDC_PURE_COPY_AMT);
+    make_ctrl(p, L"BUTTON", "复制备注 (Ctrl+Alt+C)", WS_TABSTOP, 0, 212, 380, 174, 28, IDC_PURE_COPY_RMK);
+}
+
+static void build_adv_page(HWND p) {
+    /* Top parameters */
+    make_ctrl(p, L"BUTTON", "哈夫币与折算比例（配置皮肤、保险、特勤处与特殊物品）", BS_GROUPBOX, 0, 10, 4, 614, 58, 0);
+    make_ctrl(p, L"STATIC", "数量:", 0, 0, 22, 28, 36, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 60, 25, 96, 22, IDC_ADV_COIN);
+    HWND cbUnit = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 162, 25, 78, 120, IDC_ADV_UNIT);
+    combo_add_utf8(cbUnit, "无"); combo_add_utf8(cbUnit, "K(千)"); combo_add_utf8(cbUnit, "M(百万)"); combo_add_utf8(cbUnit, "B(十亿)");
+
+    make_ctrl(p, L"STATIC", "比例 1:", 0, 0, 250, 28, 46, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 298, 25, 76, 22, IDC_ADV_RATE);
+    make_ctrl(p, L"STATIC", "万", 0, 0, 378, 28, 20, 18, 0);
+    make_ctrl(p, L"STATIC", "比例须>0", 0, 0, 404, 28, 72, 18, IDC_ADV_RATE_ERR);
+    make_ctrl(p, L"BUTTON", "重置全部", WS_TABSTOP, 0, 534, 24, 78, 24, IDC_ADV_RESET);
+
+    /* Skins Group */
+    make_ctrl(p, L"BUTTON", "皮肤配置（40 款图鉴多选）", BS_GROUPBOX, 0, 10, 66, 614, 114, 0);
+    make_ctrl(p, L"BUTTON", "红皮", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 22, 86, 74, 20, IDC_ADV_CB_RED);
+    make_ctrl(p, L"STATIC", "未开启", 0, 0, 100, 88, 434, 18, IDC_ADV_LBL_RED);
+    make_ctrl(p, L"BUTTON", "选择...", WS_TABSTOP, 0, 542, 84, 70, 22, IDC_ADV_BTN_RED);
+
+    make_ctrl(p, L"BUTTON", "特殊金皮", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 22, 108, 74, 20, IDC_ADV_CB_SGOLD);
+    make_ctrl(p, L"STATIC", "未开启", 0, 0, 100, 110, 434, 18, IDC_ADV_LBL_SGOLD);
+    make_ctrl(p, L"BUTTON", "选择...", WS_TABSTOP, 0, 542, 106, 70, 22, IDC_ADV_BTN_SGOLD);
+
+    make_ctrl(p, L"BUTTON", "金皮", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 22, 130, 74, 20, IDC_ADV_CB_GOLD);
+    make_ctrl(p, L"STATIC", "未开启", 0, 0, 100, 132, 434, 18, IDC_ADV_LBL_GOLD);
+    make_ctrl(p, L"BUTTON", "选择...", WS_TABSTOP, 0, 542, 128, 70, 22, IDC_ADV_BTN_GOLD);
+
+    make_ctrl(p, L"BUTTON", "刀皮", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 22, 152, 74, 20, IDC_ADV_CB_KNIFE);
+    make_ctrl(p, L"STATIC", "未开启", 0, 0, 100, 154, 434, 18, IDC_ADV_LBL_KNIFE);
+    make_ctrl(p, L"BUTTON", "选择...", WS_TABSTOP, 0, 542, 150, 70, 22, IDC_ADV_BTN_KNIFE);
+
+    /* SafeBox & Base Group */
+    make_ctrl(p, L"BUTTON", "保险与特勤处", BS_GROUPBOX, 0, 10, 184, 614, 78, 0);
+    make_ctrl(p, L"STATIC", "保险:", 0, 0, 22, 206, 36, 18, 0);
+    HWND cbSafe = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 60, 203, 66, 120, IDC_ADV_SAFE);
+    combo_add_utf8(cbSafe, "2格"); combo_add_utf8(cbSafe, "4格"); combo_add_utf8(cbSafe, "6格"); combo_add_utf8(cbSafe, "9格");
+
+    make_ctrl(p, L"BUTTON", "9格体验卡", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 140, 205, 84, 20, IDC_ADV_CB_TRIAL);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 228, 203, 48, 22, IDC_ADV_TRIAL_CNT);
+    make_ctrl(p, L"STATIC", "张", 0, 0, 280, 206, 20, 18, 0);
+
+    make_ctrl(p, L"STATIC", "体力:", 0, 0, 314, 206, 36, 18, 0);
+    HWND cbStam = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 352, 203, 68, 160, IDC_ADV_STAMINA);
+    make_ctrl(p, L"STATIC", "负重:", 0, 0, 434, 206, 36, 18, 0);
+    HWND cbWgt = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 472, 203, 68, 160, IDC_ADV_WEIGHT);
+    for (int i = 1; i <= 7; i++) {
+        char lv[16]; snprintf(lv, sizeof(lv), "%d级", i);
+        combo_add_utf8(cbStam, lv); combo_add_utf8(cbWgt, lv);
+    }
+
+    make_ctrl(p, L"STATIC", "潜水中心:", 0, 0, 22, 234, 64, 18, 0);
+    HWND cbDiv = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 88, 231, 78, 120, IDC_ADV_DIVING);
+    make_ctrl(p, L"STATIC", "洗消舱:", 0, 0, 186, 234, 52, 18, 0);
+    HWND cbDec = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 240, 231, 78, 120, IDC_ADV_DECONTAM);
+    combo_add_utf8(cbDiv, "未记录"); combo_add_utf8(cbDec, "未记录");
+    for (int i = 1; i <= 3; i++) {
+        char lv[16]; snprintf(lv, sizeof(lv), "%d级", i);
+        combo_add_utf8(cbDiv, lv); combo_add_utf8(cbDec, lv);
+    }
+
+    /* Special Items */
+    make_ctrl(p, L"BUTTON", "特殊物品", BS_GROUPBOX, 0, 10, 266, 614, 92, 0);
+    make_ctrl(p, L"BUTTON", "A大子弹", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 22, 286, 74, 20, IDC_ADV_CB_ABIG);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 102, 284, 62, 20, IDC_ADV_ABIG_CNT);
+    make_ctrl(p, L"STATIC", "发   单价:", 0, 0, 168, 287, 62, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 232, 284, 62, 20, IDC_ADV_ABIG_PRICE);
+    make_ctrl(p, L"STATIC", "元/发", 0, 0, 298, 287, 42, 18, 0);
+    make_ctrl(p, L"STATIC", "", 0, 0, 348, 287, 100, 18, IDC_ADV_ABIG_SUB);
+
+    make_ctrl(p, L"BUTTON", "六套", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 22, 310, 74, 20, IDC_ADV_CB_TIER6);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 102, 308, 62, 20, IDC_ADV_TIER6_CNT);
+    make_ctrl(p, L"STATIC", "套   单价:", 0, 0, 168, 311, 62, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 232, 308, 62, 20, IDC_ADV_TIER6_PRICE);
+    make_ctrl(p, L"STATIC", "元/套", 0, 0, 298, 311, 42, 18, 0);
+    make_ctrl(p, L"STATIC", "", 0, 0, 348, 311, 100, 18, IDC_ADV_TIER6_SUB);
+
+    make_ctrl(p, L"BUTTON", "红弹", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 22, 334, 74, 20, IDC_ADV_CB_REDAMMO);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 102, 332, 62, 20, IDC_ADV_REDAMMO_CNT);
+    make_ctrl(p, L"STATIC", "组   单价:", 0, 0, 168, 335, 62, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 232, 332, 62, 20, IDC_ADV_REDAMMO_PRICE);
+    make_ctrl(p, L"STATIC", "元/组", 0, 0, 298, 335, 42, 18, 0);
+    make_ctrl(p, L"STATIC", "", 0, 0, 348, 335, 100, 18, IDC_ADV_REDAMMO_SUB);
+
+    /* Result Strip */
+    make_ctrl(p, L"BUTTON", "折算结果与交易备注", BS_GROUPBOX, 0, 10, 362, 614, 114, 0);
+    HWND hAdvRmb = make_ctrl(p, L"STATIC", "—", 0, 0, 22, 380, 170, 28, IDC_ADV_RMB);
+    set_font_recursive(hAdvRmb, g_fontBold);
+    make_ctrl(p, L"STATIC", "", 0, 0, 198, 385, 412, 18, IDC_ADV_BREAKDOWN);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_MULTILINE | ES_READONLY | WS_VSCROLL, WS_EX_CLIENTEDGE, 22, 410, 466, 56, IDC_ADV_REMARK);
+    make_ctrl(p, L"BUTTON", "复制完整备注", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 496, 410, 116, 26, IDC_ADV_COPY_RMK);
+    make_ctrl(p, L"BUTTON", "仅复制金额", WS_TABSTOP, 0, 496, 440, 116, 26, IDC_ADV_COPY_AMT);
+}
+
+static void build_history_page(HWND p) {
+    make_ctrl(p, L"STATIC", "搜索：", 0, 0, 12, 14, 44, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 58, 10, 320, 22, IDC_HIST_SEARCH);
+    make_ctrl(p, L"STATIC", "", 0, 0, 388, 14, 236, 18, IDC_HIST_COUNT);
+    make_ctrl(p, L"LISTBOX", "", WS_TABSTOP | WS_VSCROLL | WS_HSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
+              WS_EX_CLIENTEDGE, 12, 40, 612, 392, IDC_HIST_LIST);
+    make_ctrl(p, L"BUTTON", "复制选中备注", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 12, 442, 110, 26, IDC_HIST_COPY_RMK);
+    make_ctrl(p, L"BUTTON", "复制选中金额", WS_TABSTOP, 0, 130, 442, 110, 26, IDC_HIST_COPY_AMT);
+    make_ctrl(p, L"BUTTON", "删除选中", WS_TABSTOP, 0, 248, 442, 86, 26, IDC_HIST_DELETE);
+    make_ctrl(p, L"BUTTON", "清空全部", WS_TABSTOP, 0, 538, 442, 86, 26, IDC_HIST_CLEAR);
+}
+
+static void build_lab_page(HWND p) {
+    make_ctrl(p, L"BUTTON", "实验室功能开关（独立保存，恢复默认设置时不重置）", BS_GROUPBOX, 0, 12, 12, 612, 224, 0);
+
+    HWND c1 = make_ctrl(p, L"BUTTON", "哈夫币单位自动识别", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 28, 42, 260, 22, IDC_LAB_AUTO_UNIT);
+    set_font_recursive(c1, g_fontBold);
+    make_ctrl(p, L"STATIC", "输入 53M、530K、1.2B 等带后缀数字时，自动切换对应单位并提取数值。", 0, 0, 46, 66, 560, 18, 0);
+
+    HWND c2 = make_ctrl(p, L"BUTTON", "显示特殊金皮选项", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 28, 102, 260, 22, IDC_LAB_SPEC_GOLD);
+    set_font_recursive(c2, g_fontBold);
+    make_ctrl(p, L"STATIC", "在进阶折算的皮肤层中启用「特殊金皮」独立多选（飞虎、铁面判官、蛟龙突击队等）。", 0, 0, 46, 126, 560, 18, 0);
+
+    HWND c3 = make_ctrl(p, L"BUTTON", "显示常规金皮选项", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 28, 162, 260, 22, IDC_LAB_GOLD);
+    set_font_recursive(c3, g_fontBold);
+    make_ctrl(p, L"STATIC", "在进阶折算的皮肤层中启用「金皮」多选（含各赛季通行证与联动金皮目录）。", 0, 0, 46, 186, 560, 18, 0);
+}
+
+static void build_settings_page(HWND p) {
+    make_ctrl(p, L"BUTTON", "启动与默认值", BS_GROUPBOX, 0, 10, 6, 614, 114, 0);
+    make_ctrl(p, L"STATIC", "默认启动页:", 0, 0, 24, 30, 74, 18, 0);
+    HWND cbStart = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 100, 26, 110, 100, IDC_SET_START_PAGE);
+    combo_add_utf8(cbStart, "纯币折算"); combo_add_utf8(cbStart, "进阶折算");
+
+    make_ctrl(p, L"STATIC", "默认单位:", 0, 0, 232, 30, 62, 18, 0);
+    HWND cbDefU = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 296, 26, 92, 120, IDC_SET_DEF_UNIT);
+    combo_add_utf8(cbDefU, "无"); combo_add_utf8(cbDefU, "K(千)"); combo_add_utf8(cbDefU, "M(百万)"); combo_add_utf8(cbDefU, "B(十亿)");
+
+    make_ctrl(p, L"STATIC", "默认比例 1:", 0, 0, 408, 30, 72, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, 482, 26, 96, 22, IDC_SET_DEF_RATE);
+    make_ctrl(p, L"STATIC", "万", 0, 0, 582, 30, 20, 18, 0);
+
+    make_ctrl(p, L"STATIC", "默认单价 — A大子弹:", 0, 0, 24, 66, 122, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 148, 62, 56, 22, IDC_SET_DEF_ABIG);
+    make_ctrl(p, L"STATIC", "元/发   六套:", 0, 0, 208, 66, 80, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 290, 62, 56, 22, IDC_SET_DEF_TIER6);
+    make_ctrl(p, L"STATIC", "元/套   红弹:", 0, 0, 350, 66, 80, 18, 0);
+    make_ctrl(p, L"EDIT", "", WS_TABSTOP | ES_RIGHT, WS_EX_CLIENTEDGE, 432, 62, 56, 22, IDC_SET_DEF_REDAMMO);
+    make_ctrl(p, L"STATIC", "元/组", 0, 0, 492, 66, 40, 18, 0);
+    make_ctrl(p, L"STATIC", "配置自动保存为便携 INI 文件，启动与重置时自动应用。", 0, 0, 24, 94, 560, 18, 0);
+
+    /* Calc & Remark */
+    make_ctrl(p, L"BUTTON", "折算与备注格式", BS_GROUPBOX, 0, 10, 126, 614, 114, 0);
+    make_ctrl(p, L"STATIC", "小数位数:", 0, 0, 24, 150, 62, 18, 0);
+    HWND cbPrec = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 88, 146, 92, 100, IDC_SET_PREC);
+    combo_add_utf8(cbPrec, "2位小数"); combo_add_utf8(cbPrec, "1位小数"); combo_add_utf8(cbPrec, "取整");
+
+    make_ctrl(p, L"STATIC", "取整方式:", 0, 0, 200, 150, 62, 18, 0);
+    HWND cbRnd = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 264, 146, 96, 100, IDC_SET_ROUND);
+    combo_add_utf8(cbRnd, "四舍五入"); combo_add_utf8(cbRnd, "向下取整"); combo_add_utf8(cbRnd, "向上取整");
+
+    make_ctrl(p, L"STATIC", "分隔符:", 0, 0, 382, 150, 50, 18, 0);
+    HWND cbSep = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 434, 146, 96, 120, IDC_SET_SEP);
+    combo_add_utf8(cbSep, "竖线 |"); combo_add_utf8(cbSep, "斜杠 /"); combo_add_utf8(cbSep, "空格"); combo_add_utf8(cbSep, "换行");
+
+    make_ctrl(p, L"STATIC", "", 0, 0, 24, 182, 586, 18, IDC_SET_SAMPLE);
+    make_ctrl(p, L"BUTTON", "备注附带特殊物品单价（如 A大子弹:10发(0.5元/发)）", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 24, 208, 420, 20, IDC_SET_INC_PRICE);
+
+    /* History & Maintenance */
+    make_ctrl(p, L"BUTTON", "历史记录与维护", BS_GROUPBOX, 0, 10, 246, 614, 90, 0);
+    make_ctrl(p, L"BUTTON", "复制时自动保存历史", WS_TABSTOP | BS_AUTOCHECKBOX, 0, 24, 270, 170, 20, IDC_SET_AUTO_HIST);
+    make_ctrl(p, L"STATIC", "历史保留上限:", 0, 0, 214, 272, 86, 18, 0);
+    HWND cbLim = make_ctrl(p, L"COMBOBOX", "", WS_TABSTOP | CBS_DROPDOWNLIST, 0, 304, 268, 86, 100, IDC_SET_HIST_LIMIT);
+    combo_add_utf8(cbLim, "20条"); combo_add_utf8(cbLim, "50条"); combo_add_utf8(cbLim, "100条");
+
+    make_ctrl(p, L"BUTTON", "清空历史", WS_TABSTOP, 0, 24, 300, 96, 26, IDC_SET_CLEAR_HIST);
+    make_ctrl(p, L"BUTTON", "恢复默认设置", WS_TABSTOP, 0, 130, 300, 114, 26, IDC_SET_RESET_DEF);
+
+    /* About Era Plaque */
+    make_ctrl(p, L"BUTTON", "关于", BS_GROUPBOX, 0, 10, 342, 614, 130, 0);
+    HWND hAboutTitle = make_ctrl(p, L"STATIC", "哈夫币折算器  V1.0", 0, 0, 24, 364, 300, 20, 0);
+    set_font_recursive(hAboutTitle, g_fontBold);
+    make_ctrl(p, L"STATIC", "时代规范与技术栈：Windows 95 / 98 / 2000 · Windows Classic / 纯 C Win32 API", 0, 0, 24, 390, 586, 18, 0);
+    make_ctrl(p, L"STATIC", "分发形态：单文件原生 32 位 .exe · 零外部运行库依赖（不依赖 .NET / VC++）", 0, 0, 24, 412, 586, 18, 0);
+    make_ctrl(p, L"STATIC", "所有折算均在本机离线完成，不联网、不收集任何个人数据。天空属于哈夫克！", 0, 0, 24, 438, 586, 18, 0);
+}
+
+/* ==================== Main Window & Classic Win98 Banner Paint ==================== */
+
+static void draw_classic_banner(HDC hdc, int width) {
+    /* Iconic Windows 98 / 2000 active caption horizontal gradient (#000080 -> #1084D0) using pure GDI32! */
+    const int bannerH = 42;
+    const int steps = 64;
+    for (int i = 0; i < steps; i++) {
+        int x0 = (width * i) / steps;
+        int x1 = (width * (i + 1)) / steps;
+        int r = (16 * i) / steps;
+        int g = (132 * i) / steps;
+        int b = 128 + (80 * i) / steps;
+        HBRUSH br = CreateSolidBrush(RGB(r, g, b));
+        RECT slice = {x0, 0, x1, bannerH};
+        FillRect(hdc, &slice, br);
+        DeleteObject(br);
+    }
+
+    /* Classic 3D recessed divider line under banner */
+    HPEN penDark = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_3DSHADOW));
+    HPEN penLite = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_3DHILIGHT));
+    HPEN oldPen = (HPEN)SelectObject(hdc, penDark);
+    MoveToEx(hdc, 0, bannerH, NULL); LineTo(hdc, width, bannerH);
+    SelectObject(hdc, penLite);
+    MoveToEx(hdc, 0, bannerH + 1, NULL); LineTo(hdc, width, bannerH + 1);
+    SelectObject(hdc, oldPen);
+    DeleteObject(penDark);
+    DeleteObject(penLite);
+
+    /* Crisp white Havoc emblem polygons scaled to 22x24 */
+    static const int p1[][2] = {{21,152},{87,104},{147,5},{218,61},{132,136},{105,110},{151,55},{139,45},{76,130},{95,156},{91,174},{34,174}};
+    static const int p2[][2] = {{223,115},{156,164},{97,263},{25,206},{111,132},{138,158},{92,213},{104,222},{167,137},{148,111},{152,94},{209,94}};
+    POINT pts1[12], pts2[12];
+    for (int i = 0; i < 12; i++) {
+        pts1[i].x = 12 + (p1[i][0] * 22) / 243;
+        pts1[i].y = 9 + (p1[i][1] * 24) / 268;
+        pts2[i].x = 12 + (p2[i][0] * 22) / 243;
+        pts2[i].y = 9 + (p2[i][1] * 24) / 268;
+    }
+    HBRUSH brWhite = CreateSolidBrush(RGB(255, 255, 255));
+    HBRUSH oldBr = (HBRUSH)SelectObject(hdc, brWhite);
+    HPEN nullPen = (HPEN)GetStockObject(NULL_PEN);
+    SelectObject(hdc, nullPen);
+    Polygon(hdc, pts1, 12);
+    Polygon(hdc, pts2, 12);
+    SelectObject(hdc, oldBr);
+    DeleteObject(brWhite);
+
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, RGB(255, 255, 255));
+    HFONT oldF = (HFONT)SelectObject(hdc, g_fontBanner);
+    WCHAR wTitle[64], wSub[64];
+    utf8_to_wide("哈夫币折算器", wTitle, 64);
+    utf8_to_wide("Windows 95 / 98 / 2000 · Classic", wSub, 64);
+    TextOutW(hdc, 42, 11, wTitle, (int)wcslen(wTitle));
+    SelectObject(hdc, g_fontUi);
+    SetTextColor(hdc, RGB(220, 236, 255));
+    TextOutW(hdc, 174, 15, wSub, (int)wcslen(wSub));
+    SelectObject(hdc, oldF);
+}
+
+static HMENU create_main_menu(void) {
+    HMENU hBar = CreateMenu();
+    HMENU hFile = CreatePopupMenu();
+    HMENU hView = CreatePopupMenu();
+    HMENU hEdit = CreatePopupMenu();
+    HMENU hHelp = CreatePopupMenu();
+
+    WCHAR w[64];
+    utf8_to_wide("重置当前页(&R)\tCtrl+Shift+R", w, 64); AppendMenuW(hFile, MF_STRING, IDM_FILE_RESET, w);
+    utf8_to_wide("窗口置顶(&T)\tCtrl+Shift+T", w, 64); AppendMenuW(hFile, MF_STRING, IDM_FILE_TOPMOST, w);
+    AppendMenuW(hFile, MF_SEPARATOR, 0, NULL);
+    utf8_to_wide("退出(&X)", w, 64); AppendMenuW(hFile, MF_STRING, IDM_FILE_EXIT, w);
+
+    utf8_to_wide("纯币折算\tCtrl+1", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_PURE, w);
+    utf8_to_wide("进阶折算\tCtrl+2", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_ADV, w);
+    utf8_to_wide("折算历史\tCtrl+3", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_HIST, w);
+    utf8_to_wide("实验室\tCtrl+4", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_LAB, w);
+    utf8_to_wide("设置\tCtrl+5", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_SETTINGS, w);
+
+    utf8_to_wide("复制金额\tCtrl+Shift+C", w, 64); AppendMenuW(hEdit, MF_STRING, IDM_EDIT_COPY_AMOUNT, w);
+    utf8_to_wide("复制备注\tCtrl+Alt+C", w, 64); AppendMenuW(hEdit, MF_STRING, IDM_EDIT_COPY_REMARK, w);
+
+    utf8_to_wide("关于哈夫币折算器(&A)...", w, 64); AppendMenuW(hHelp, MF_STRING, IDM_HELP_ABOUT, w);
+
+    utf8_to_wide("文件(&F)", w, 64); AppendMenuW(hBar, MF_POPUP, (UINT_PTR)hFile, w);
+    utf8_to_wide("查看(&V)", w, 64); AppendMenuW(hBar, MF_POPUP, (UINT_PTR)hView, w);
+    utf8_to_wide("编辑(&E)", w, 64); AppendMenuW(hBar, MF_POPUP, (UINT_PTR)hEdit, w);
+    utf8_to_wide("帮助(&H)", w, 64); AppendMenuW(hBar, MF_POPUP, (UINT_PTR)hHelp, w);
+    return hBar;
+}
+
+static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+        case WM_CREATE: {
+            g_hwndMain = hwnd;
+            g_brFace = GetSysColorBrush(COLOR_3DFACE);
+            g_fontUi = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+
+            LOGFONTW lf;
+            GetObjectW(g_fontUi, sizeof(lf), &lf);
+            lf.lfWeight = FW_BOLD;
+            g_fontBold = CreateFontIndirectW(&lf);
+            lf.lfHeight = -18;
+            g_fontBanner = CreateFontIndirectW(&lf);
+            lf.lfHeight = -32;
+            g_fontBigRmb = CreateFontIndirectW(&lf);
+
+            /* Main Tab Control */
+            g_hwndTab = CreateWindowExW(0, WC_TABCONTROLW, L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+                                        8, 50, 646, 514, hwnd, (HMENU)(INT_PTR)IDC_MAIN_TAB, g_hInst, NULL);
+            set_font_recursive(g_hwndTab, g_fontUi);
+
+            static const char *tabTitles[5] = {"纯币折算", "进阶折算", "折算历史", "实验室", "设置"};
+            for (int i = 0; i < 5; i++) {
+                WCHAR wt[32];
+                utf8_to_wide(tabTitles[i], wt, 32);
+                TCITEMW ti;
+                memset(&ti, 0, sizeof(ti));
+                ti.mask = TCIF_TEXT;
+                ti.pszText = wt;
+                TabCtrl_InsertItem(g_hwndTab, i, &ti);
+            }
+
+            for (int i = 0; i < 5; i++) {
+                g_pages[i] = create_page_container(14, 78, 634, 480);
+            }
+            build_pure_page(g_pages[0]);
+            build_adv_page(g_pages[1]);
+            build_history_page(g_pages[2]);
+            build_lab_page(g_pages[3]);
+            build_settings_page(g_pages[4]);
+
+            /* Classic Recessed Status Bar */
+            g_hwndStatus = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE,
+                                           0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)IDC_STATUS_BAR, g_hInst, NULL);
+            int parts[2] = {470, -1};
+            SendMessageW(g_hwndStatus, SB_SETPARTS, 2, (LPARAM)parts);
+            WCHAR wRight[64];
+            utf8_to_wide("Windows Classic · 零运行库", wRight, 64);
+            SendMessageW(g_hwndStatus, SB_SETTEXTW, 1, (LPARAM)wRight);
+            show_status("纯本地离线运行 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注", 0);
+
+            sync_all_ui();
+            select_tab(g_state.start_page);
+            return 0;
+        }
+
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC hdc = BeginPaint(hwnd, &ps);
+            RECT rc;
+            GetClientRect(hwnd, &rc);
+            draw_classic_banner(hdc, rc.right - rc.left);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+
+        case WM_SIZE:
+            if (g_hwndStatus) SendMessageW(g_hwndStatus, WM_SIZE, 0, 0);
+            return 0;
+
+        case WM_TIMER:
+            if (wParam == TIMER_STATUS_ID) {
+                KillTimer(hwnd, TIMER_STATUS_ID);
+                show_status("纯本地离线运行 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注", 0);
+            }
+            return 0;
+
+        case WM_NOTIFY: {
+            NMHDR *nm = (NMHDR *)lParam;
+            if (nm && nm->idFrom == IDC_MAIN_TAB && nm->code == TCN_SELCHANGE) {
+                select_tab(TabCtrl_GetCurSel(g_hwndTab));
+            }
+            return 0;
+        }
+
+        case WM_COMMAND:
+            switch (LOWORD(wParam)) {
+                case IDM_FILE_RESET: do_reset_current(); break;
+                case IDM_FILE_TOPMOST: do_toggle_topmost(); break;
+                case IDM_FILE_EXIT: PostMessageW(hwnd, WM_CLOSE, 0, 0); break;
+                case IDM_VIEW_PURE: select_tab(0); break;
+                case IDM_VIEW_ADV: select_tab(1); break;
+                case IDM_VIEW_HIST: select_tab(2); break;
+                case IDM_VIEW_LAB: select_tab(3); break;
+                case IDM_VIEW_SETTINGS: select_tab(4); break;
+                case IDM_EDIT_COPY_AMOUNT:
+                    if (g_currentTab == 0) do_pure_copy_amount();
+                    else if (g_currentTab == 1) do_adv_copy_amount();
+                    break;
+                case IDM_EDIT_COPY_REMARK:
+                    if (g_currentTab == 0) do_pure_copy_remark();
+                    else if (g_currentTab == 1) do_adv_copy_remark();
+                    break;
+                case IDM_HELP_ABOUT: show_about_dialog(); break;
+            }
+            return 0;
+
+        case WM_DESTROY:
+            if (g_fontBold) DeleteObject(g_fontBold);
+            if (g_fontBanner) DeleteObject(g_fontBanner);
+            if (g_fontBigRmb) DeleteObject(g_fontBigRmb);
+            PostQuitMessage(0);
+            return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
+    (void)hPrevInstance;
+    (void)lpCmdLine;
+    g_hInst = hInstance;
+
+    InitCommonControls();
+    init_ini_path();
+    load_all_state();
+
+    WNDCLASSW wc;
+    memset(&wc, 0, sizeof(wc));
+    wc.lpfnWndProc = MainWndProc;
+    wc.hInstance = hInstance;
+    wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_APP_ICON));
+    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wc.hbrBackground = (HBRUSH)(COLOR_3DFACE + 1);
+    wc.lpszClassName = APP_CLASS_NAME;
+    RegisterClassW(&wc);
+
+    WNDCLASSW wcPage;
+    memset(&wcPage, 0, sizeof(wcPage));
+    wcPage.lpfnWndProc = PageProc;
+    wcPage.hInstance = hInstance;
+    wcPage.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wcPage.hbrBackground = (HBRUSH)(COLOR_3DFACE + 1);
+    wcPage.lpszClassName = L"HavRateClassicPage";
+    RegisterClassW(&wcPage);
+
+    WNDCLASSW wcSkin;
+    memset(&wcSkin, 0, sizeof(wcSkin));
+    wcSkin.lpfnWndProc = SkinDlgProc;
+    wcSkin.hInstance = hInstance;
+    wcSkin.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wcSkin.hbrBackground = (HBRUSH)(COLOR_3DFACE + 1);
+    wcSkin.lpszClassName = SKIN_CLASS_NAME;
+    RegisterClassW(&wcSkin);
+
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    RECT rc = {0, 0, 662, 592};
+    AdjustWindowRect(&rc, style, TRUE);
+    int winW = rc.right - rc.left;
+    int winH = rc.bottom - rc.top;
+    int scrW = GetSystemMetrics(SM_CXSCREEN);
+    int scrH = GetSystemMetrics(SM_CYSCREEN);
+
+    WCHAR wTitle[64];
+    utf8_to_wide("哈夫币折算器", wTitle, 64);
+
+    HWND hwnd = CreateWindowExW(0, APP_CLASS_NAME, wTitle, style,
+                                (scrW - winW) / 2, (scrH - winH) / 2, winW, winH,
+                                NULL, create_main_menu(), hInstance, NULL);
+    if (!hwnd) return 1;
+
+    ShowWindow(hwnd, nCmdShow);
+    UpdateWindow(hwnd);
+
+    /* Classic Keyboard Accelerators */
+    ACCEL accels[] = {
+        {FCONTROL | FVIRTKEY, '1', IDM_VIEW_PURE},
+        {FCONTROL | FVIRTKEY, '2', IDM_VIEW_ADV},
+        {FCONTROL | FVIRTKEY, '3', IDM_VIEW_HIST},
+        {FCONTROL | FVIRTKEY, '4', IDM_VIEW_LAB},
+        {FCONTROL | FVIRTKEY, '5', IDM_VIEW_SETTINGS},
+        {FCONTROL | FSHIFT | FVIRTKEY, 'C', IDM_EDIT_COPY_AMOUNT},
+        {FCONTROL | FALT | FVIRTKEY, 'C', IDM_EDIT_COPY_REMARK},
+        {FCONTROL | FSHIFT | FVIRTKEY, 'R', IDM_FILE_RESET},
+        {FCONTROL | FSHIFT | FVIRTKEY, 'T', IDM_FILE_TOPMOST}
+    };
+    HACCEL hAccel = CreateAcceleratorTableW(accels, (int)(sizeof(accels) / sizeof(accels[0])));
+
+    MSG msg;
+    while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+        if (hAccel && TranslateAcceleratorW(hwnd, hAccel, &msg)) continue;
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    if (hAccel) DestroyAcceleratorTable(hAccel);
+    return (int)msg.wParam;
+}
