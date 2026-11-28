@@ -208,7 +208,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Core\HavRate.Core\HavRate.Core.csproj">
+    <ProjectReference Include="..\..\..\..\Core\HavRate.Core\HavRate.Core.csproj">
       <Project>{A1B2C3D4-2010-4000-8000-000000000001}</Project>
       <Name>HavRate.Core</Name>
     </ProjectReference>

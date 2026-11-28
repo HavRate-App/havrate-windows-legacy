@@ -6,8 +6,7 @@ on:
     paths:
       - 'Core/**'
       - 'spec/**'
-      - 'Win10-UWP/**'
-      - 'Win10-Desktop/**'
+      - 'editions/Windows10/**'
       - '.github/workflows/build-win10.yml'
   pull_request:
     branches: [ main ]
@@ -44,7 +43,7 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Build Win10 Desktop (Release)
-        run: dotnet build Win10-Desktop/HavRate.Win10.Desktop/HavRate.Win10.Desktop.csproj -c Release -o dist/HavRate-Win10-Desktop-Portable
+        run: dotnet build editions/Windows10/Desktop/HavRate.Win10.Desktop/HavRate.Win10.Desktop.csproj -c Release -o dist/HavRate-Win10-Desktop-Portable
 
       - name: Strip PDB and Prepare Portable Package
         shell: pwsh
@@ -74,11 +73,11 @@ jobs:
         uses: microsoft/setup-msbuild@v2
 
       - name: Restore UWP Solution
-        run: msbuild Win10-UWP/HavRate.Win10.UWP.sln /t:Restore /p:Configuration=Release /p:Platform=${{ matrix.platform }}
+        run: msbuild editions/Windows10/UWP/HavRate.Win10.UWP.sln /t:Restore /p:Configuration=Release /p:Platform=${{ matrix.platform }}
 
       - name: Build UWP MSIX (${{ matrix.platform }})
         run: >-
-          msbuild Win10-UWP/HavRate.Win10.UWP.sln
+          msbuild editions/Windows10/UWP/HavRate.Win10.UWP.sln
           /p:Configuration=Release
           /p:Platform=${{ matrix.platform }}
           /p:GenerateAppxPackageOnBuild=true

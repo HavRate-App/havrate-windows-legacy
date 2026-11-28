@@ -2,7 +2,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HavRate.Core", "..\Core\HavRate.Core\HavRate.Core.csproj", "{A1B2C3D4-2010-4000-8000-000000000001}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HavRate.Core", "..\..\..\Core\HavRate.Core\HavRate.Core.csproj", "{A1B2C3D4-2010-4000-8000-000000000001}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HavRate.Win10.Desktop", "HavRate.Win10.Desktop\HavRate.Win10.Desktop.csproj", "{A1B2C3D4-2010-4000-8000-000000000003}"
 EndProject

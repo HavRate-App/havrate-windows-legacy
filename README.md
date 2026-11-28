@@ -29,8 +29,9 @@ Windows 10 引入了第一代 **Fluent Design System (MDL2)**，其鲜明特征�
 - **Reveal Highlight 探照灯光效**：鼠标悬停时边缘显现清晰的高亮边框反馈。
 - **Segoe MDL2 Assets**：原汁原味的 Windows 10 线性图标体系。
 - **双分发形态**：
-  1. **[`Win10-Desktop/`](Win10-Desktop)**：独立便携 `.exe`（基于 Windows 10 1903+ 系统预装的 `.NET Framework 4.8`），单一份便携包同时原生支持 `x86` / `x64` / `ARM64`，**双击即用，无需证书**。
-  2. **[`Win10-UWP/`](Win10-UWP)**：正统 Windows 10 **UWP 应用包**（`.msix`，`x64` / `ARM64` / `x86`），零网络权限清单（真正沙盒离线），内置 Windows 10 标志性的 **`CompactOverlay` 画中画置顶**模式。
+  1. **[`editions/Windows10/Desktop/`](editions/Windows10/Desktop)**：独立便携 `.exe`（基于 Windows 10 1903+ 系统预装的 `.NET Framework 4.8`），单一份便携包同时原生支持 `x86` / `x64` / `ARM64`，**双击即用，无需证书**。
+  2. **[`editions/Windows10/UWP/`](editions/Windows10/UWP)**：正统 Windows 10 **UWP 应用包**（`.msix`，`x64` / `ARM64` / `x86`），零网络权限清单（真正沙盒离线），内置 Windows 10 标志性的 **`CompactOverlay` 画中画置顶**模式。
+  - 详细规范与构建说明见 [Windows 10 时代分馆说明](editions/Windows10/README.md)。
 
 > [!NOTE]
 > GitHub Actions 自动构建的 `.msix` 未包含商业代码签名证书。如需直接开箱即用，推荐下载 **Windows 10 Desktop 便携版（`.exe`）**；`.msix` 可用于自签侧载或上架 Microsoft Store。
@@ -54,12 +55,17 @@ Windows 10 引入了第一代 **Fluent Design System (MDL2)**，其鲜明特征�
 ```text
 havrate-windows-legacy/
 ├── Core/
-│   ├── HavRate.Core/          # 多目标共享离线计算核心 (netstandard2.0 / net48 / net452 / net40)
-│   └── HavRate.Core.Tests/    # xUnit 跨平台测试向量一致性校验
+│   ├── HavRate.Core/              # 多目标共享离线计算核心 (netstandard2.0 / net48 / net452 / net40)
+│   └── HavRate.Core.Tests/        # xUnit 跨平台测试向量一致性校验
 ├── spec/
-│   └── calc_test_vectors.json # 跨平台算术与备注黄金测试向量
-├── Win10-UWP/                 # Era 1A: Windows 10 UWP + WinUI 2.8 (Fluent 1.0)
-└── Win10-Desktop/             # Era 1B: Windows 10 WPF .NET 4.8 独立便携版 (Fluent 1.0)
+│   └── calc_test_vectors.json     # 跨平台算术与备注黄金测试向量
+└── editions/
+    ├── Windows10/                 # Era 1: Windows 10 · Fluent 1.0 (MDL2)
+    │   ├── UWP/                   #   正统 UWP + WinUI 2.8 (Version1)
+    │   └── Desktop/               #   独立便携版 WPF .NET 4.8
+    ├── Windows7/                  # Era 2: Windows Vista / 7 · Aero (规划中)
+    ├── WindowsXP/                 # Era 3: Windows XP · Luna (规划中)
+    └── Windows9x/                 # Era 4: Windows 95 / 98 / 2000 · Classic (规划中)
 ```
 
 ---

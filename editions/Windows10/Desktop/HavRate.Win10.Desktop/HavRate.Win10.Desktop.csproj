@@ -30,7 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Core\HavRate.Core\HavRate.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\HavRate.Core\HavRate.Core.csproj" />
   </ItemGroup>
 
 </Project>
