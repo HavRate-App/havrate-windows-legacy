@@ -18,13 +18,15 @@ namespace HavRate.Win7.Aero.Controls
         }
     }
 
+    public delegate void LevelSelectionChangedHandler(object sender, int? value);
+
     public partial class QuickLevelSelector : UserControl
     {
         private readonly List<ToggleButton> _buttons = new List<ToggleButton>();
         private readonly List<LevelOption> _options = new List<LevelOption>();
         private bool _updating;
 
-        public event EventHandler<int?> SelectionChanged;
+        public event LevelSelectionChangedHandler SelectionChanged;
 
         public QuickLevelSelector()
         {
@@ -82,7 +84,7 @@ namespace HavRate.Win7.Aero.Controls
             if (opt == null) return;
 
             SetSelectedValue(opt.Value);
-            EventHandler<int?> handler = SelectionChanged;
+            LevelSelectionChangedHandler handler = SelectionChanged;
             if (handler != null) handler(this, opt.Value);
         }
     }

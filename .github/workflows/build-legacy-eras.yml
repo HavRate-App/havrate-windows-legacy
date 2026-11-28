@@ -47,7 +47,11 @@ jobs:
         run: msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Restore /p:Configuration=Release /p:Platform=AnyCPU
 
       - name: Build Win7 Aero (WPF .NET 3.5 Release)
-        run: msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Build /p:Configuration=Release /p:Platform=AnyCPU
+        shell: pwsh
+        run: |
+          $refRoot = Join-Path $env:USERPROFILE ".nuget\packages\microsoft.netframework.referenceassemblies.net35\1.0.3\build"
+          Write-Host "Using Net35RefRoot: $refRoot (exists: $(Test-Path $refRoot))"
+          msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Build /p:Configuration=Release /p:Platform=AnyCPU "/p:Net35RefRoot=$refRoot"
 
       - name: Package & Verify Bare-Win7 Dual-CLR Config
         shell: pwsh

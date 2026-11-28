@@ -143,4 +143,18 @@
     <None Include="app.manifest" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- Ensure WPF temporary compile projects (*_wpftmp.csproj) also locate .NET 3.5 reference assemblies -->
+  <PropertyGroup Condition="'$(BypassFrameworkInstallChecks)' != 'true'">
+    <Net35RefRoot Condition="'$(Net35RefRoot)' == '' And Exists('$(USERPROFILE)\.nuget\packages\microsoft.netframework.referenceassemblies.net35\1.0.3\build\.NETFramework\v3.5\mscorlib.dll')">$(USERPROFILE)\.nuget\packages\microsoft.netframework.referenceassemblies.net35\1.0.3\build</Net35RefRoot>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(BypassFrameworkInstallChecks)' != 'true' And '$(Net35RefRoot)' != ''">
+    <TargetFrameworkRootPath>$(Net35RefRoot)\</TargetFrameworkRootPath>
+    <EnableFrameworkPathOverride>false</EnableFrameworkPathOverride>
+    <NoStdLib>true</NoStdLib>
+    <BypassFrameworkInstallChecks>true</BypassFrameworkInstallChecks>
+    <NeedWpfTmpMscorlib>true</NeedWpfTmpMscorlib>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(NeedWpfTmpMscorlib)' == 'true'">
+    <Reference Include="mscorlib" />
+  </ItemGroup>
 </Project>
