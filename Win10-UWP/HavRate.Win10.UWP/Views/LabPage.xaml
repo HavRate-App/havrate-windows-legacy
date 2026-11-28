@@ -1,0 +1,68 @@
+<Page
+    x:Class="HavRate.Win10.UWP.Views.LabPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls">
+
+    <ScrollViewer
+        x:Name="LabScrollViewer"
+        HorizontalScrollMode="Disabled"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        SizeChanged="LabScrollViewer_SizeChanged">
+        <Grid x:Name="ViewportGrid" HorizontalAlignment="Stretch" Padding="28,18,28,36">
+            <StackPanel x:Name="ContentStack" HorizontalAlignment="Center" Spacing="16">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="实验室" FontSize="26" FontWeight="Light" Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
+                    <TextBlock Text="抢先体验自动单位识别与实验性皮肤分类" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                </StackPanel>
+
+                <muxc:InfoBar IsOpen="True" IsClosable="False" Severity="Informational" Title="实验室开关独立保存" Message="在「设置」中点击「恢复默认设置」时，不会重置以下实验性功能开关。" />
+
+                <Border Style="{StaticResource Win10CardStyle}" Padding="16">
+                    <StackPanel Spacing="16">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="自动检测哈夫币单位" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="开启后允许输入 K / M / B 自动切换单位并隐藏字母；关闭时仅允许输入数字，手动选择单位。" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="AutoDetectToggle" Grid.Column="1" MinWidth="0" OnContent="开" OffContent="关" Toggled="AutoDetectToggle_Toggled" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="显示特殊金皮" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="开启后在「进阶折算」中显示独立的特殊金皮选项，内置列表仅供参考，不一定完整。" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="SpecialGoldToggle" Grid.Column="1" MinWidth="0" OnContent="开" OffContent="关" Toggled="SpecialGoldToggle_Toggled" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="显示普通金皮" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="开启后在「进阶折算」中显示独立的金皮选项，内置列表仅供参考，不一定完整。" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="GoldToggle" Grid.Column="1" MinWidth="0" OnContent="开" OffContent="关" Toggled="GoldToggle_Toggled" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>

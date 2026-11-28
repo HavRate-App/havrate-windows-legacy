@@ -1,0 +1,102 @@
+name: Build Windows 10 Editions (Fluent 1.0)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Core/**'
+      - 'spec/**'
+      - 'Win10-UWP/**'
+      - 'Win10-Desktop/**'
+      - '.github/workflows/build-win10.yml'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test-core:
+    name: Core Build (Multi-Era TFMs) & Tests
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build HavRate.Core (netstandard2.0 / net48 / net452 / net40)
+        run: dotnet build Core/HavRate.Core/HavRate.Core.csproj -c Release
+
+      - name: Run Core Parity Tests
+        run: dotnet test Core/HavRate.Core.Tests/HavRate.Core.Tests.csproj -c Release --verbosity normal
+
+  build-win10-desktop:
+    name: Build Win10 Desktop Portable (.NET 4.8 WPF)
+    needs: test-core
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build Win10 Desktop (Release)
+        run: dotnet build Win10-Desktop/HavRate.Win10.Desktop/HavRate.Win10.Desktop.csproj -c Release -o dist/HavRate-Win10-Desktop-Portable
+
+      - name: Strip PDB and Prepare Portable Package
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "dist/HavRate-Win10-Desktop-Portable" -Filter "*.pdb" -Recurse | Remove-Item -Force
+          Get-ChildItem -Path "dist/HavRate-Win10-Desktop-Portable" | Format-Table Name, Length -AutoSize
+
+      - name: Upload Win10 Desktop Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-Win10-Desktop-Portable
+          path: dist/HavRate-Win10-Desktop-Portable
+          if-no-files-found: error
+
+  build-win10-uwp:
+    name: Build Win10 UWP MSIX (${{ matrix.platform }})
+    needs: test-core
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ x64, ARM64, x86 ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore UWP Solution
+        run: msbuild Win10-UWP/HavRate.Win10.UWP.sln /t:Restore /p:Configuration=Release /p:Platform=${{ matrix.platform }}
+
+      - name: Build UWP MSIX (${{ matrix.platform }})
+        run: >-
+          msbuild Win10-UWP/HavRate.Win10.UWP.sln
+          /p:Configuration=Release
+          /p:Platform=${{ matrix.platform }}
+          /p:GenerateAppxPackageOnBuild=true
+          /p:AppxBundle=Never
+          /p:UapAppxPackageBuildMode=SideloadOnly
+          /p:AppxPackageSigningEnabled=false
+          /p:AppxPackageDir="${{ github.workspace }}\dist\uwp-${{ matrix.platform }}\"
+          /m
+
+      - name: Clean Symbols and List Output Packages
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "dist/uwp-${{ matrix.platform }}" -Include "*.pdb","*.appxsym" -Recurse | Remove-Item -Force
+          Get-ChildItem -Path "dist/uwp-${{ matrix.platform }}" -Recurse -File | Format-Table FullName, Length -AutoSize
+
+      - name: Upload UWP Package Artifact (${{ matrix.platform }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-Win10-UWP-${{ matrix.platform }}
+          path: dist/uwp-${{ matrix.platform }}
+          if-no-files-found: error

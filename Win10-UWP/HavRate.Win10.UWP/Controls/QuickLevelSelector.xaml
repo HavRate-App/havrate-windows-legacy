@@ -1,0 +1,52 @@
+<UserControl
+    x:Class="HavRate.Win10.UWP.Controls.QuickLevelSelector"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="8">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock
+                    x:Name="TitleText"
+                    FontSize="14"
+                    Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
+                <TextBlock
+                    x:Name="SubtitleText"
+                    FontSize="12"
+                    VerticalAlignment="Bottom"
+                    Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
+                    Visibility="Collapsed" />
+            </StackPanel>
+            <TextBlock
+                x:Name="SelectedValueText"
+                Grid.Column="1"
+                FontSize="13"
+                FontWeight="SemiBold"
+                Typography.NumeralAlignment="Tabular"
+                Foreground="{ThemeResource SystemControlForegroundAccentBrush}"
+                VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Grid x:Name="PrimaryButtonsGrid" Grid.Column="0" ColumnSpacing="4" />
+
+            <DropDownButton
+                x:Name="SecondaryDropDown"
+                Grid.Column="1"
+                MinHeight="34"
+                MinWidth="84"
+                Padding="10,6"
+                CornerRadius="0">
+                <TextBlock x:Name="SecondaryButtonText" FontSize="13" />
+            </DropDownButton>
+        </Grid>
+    </StackPanel>
+</UserControl>

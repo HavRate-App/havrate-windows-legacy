@@ -1,0 +1,473 @@
+<UserControl
+    x:Class="HavRate.Win10.Desktop.Views.AdvancedConvertView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="clr-namespace:HavRate.Win10.Desktop.Controls"
+    xmlns:helpers="clr-namespace:HavRate.Win10.Desktop.Helpers"
+    SizeChanged="Root_SizeChanged">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="SideSummaryColumn" Width="320" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Scrollable Form -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="26,18,22,36" MaxWidth="760">
+                    <!-- Header -->
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="进阶折算" FontSize="26" FontWeight="Light" />
+                            <TextBlock
+                                Text="配置皮肤、保险、特勤处与特殊物品"
+                                FontSize="12.5"
+                                Margin="0,3,0,0"
+                                Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                        </StackPanel>
+                        <Button
+                            Grid.Column="1"
+                            Style="{StaticResource Win10ButtonStyle}"
+                            VerticalAlignment="Center"
+                            ToolTip="重置全部配置 (Ctrl+Shift+R)"
+                            Click="ResetButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE72C;" FontFamily="{StaticResource Win10IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Text="重置" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <!-- Core Coin + Rate Card -->
+                    <Border Style="{StaticResource Win10CardStyle}" Padding="16" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="哈夫币与比例" Style="{StaticResource Win10SectionTitleStyle}" Margin="0,0,0,10" />
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    x:Name="CoinInputBox"
+                                    Style="{StaticResource Win10TextBoxStyle}"
+                                    FontSize="15"
+                                    MinHeight="36"
+                                    helpers:TextBoxHint.Placeholder="例如 53"
+                                    TextChanged="CoinInputBox_TextChanged" />
+                                <Border
+                                    x:Name="UnitBadgeBorder"
+                                    Grid.Column="1"
+                                    Background="{DynamicResource Win10AccentSoftBrush}"
+                                    BorderBrush="{DynamicResource Win10AccentBrush}"
+                                    BorderThickness="1"
+                                    Padding="12,0"
+                                    Margin="8,0,0,0"
+                                    Visibility="Collapsed">
+                                    <TextBlock
+                                        x:Name="UnitBadgeText"
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource Win10AccentTextBrush}"
+                                        VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <ToggleButton x:Name="UnitNoneBtn" Style="{StaticResource Win10ToggleChipStyle}" Content="无" Tag="NONE" Margin="0,0,6,6" MinWidth="54" Click="UnitButton_Click" />
+                                <ToggleButton x:Name="UnitKBtn" Style="{StaticResource Win10ToggleChipStyle}" Content="K(千)" Tag="K" Margin="0,0,6,6" MinWidth="68" Click="UnitButton_Click" />
+                                <ToggleButton x:Name="UnitMBtn" Style="{StaticResource Win10ToggleChipStyle}" Content="M(百万)" Tag="M" Margin="0,0,6,6" MinWidth="78" Click="UnitButton_Click" />
+                                <ToggleButton x:Name="UnitBBtn" Style="{StaticResource Win10ToggleChipStyle}" Content="B(十亿)" Tag="B" Margin="0,0,6,6" MinWidth="78" Click="UnitButton_Click" />
+                            </WrapPanel>
+
+                            <TextBlock
+                                x:Name="AutoDetectHintText"
+                                Text="已开启单位自动识别：可直接输入如 53M、530K、1.2B"
+                                FontSize="11.5"
+                                Foreground="{DynamicResource Win10AccentTextBrush}"
+                                Margin="0,0,0,8"
+                                Visibility="Collapsed" />
+
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="比例  1 :" FontSize="13.5" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                                <TextBox
+                                    x:Name="RateInputBox"
+                                    Grid.Column="1"
+                                    Style="{StaticResource Win10TextBoxStyle}"
+                                    FontSize="15"
+                                    MinHeight="36"
+                                    helpers:TextBoxHint.Placeholder="例如 53"
+                                    TextChanged="RateInputBox_TextChanged" />
+                                <TextBlock Grid.Column="2" Text="万" FontSize="13.5" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                            </Grid>
+
+                            <TextBlock
+                                x:Name="RateErrorText"
+                                Text="比例必须大于 0"
+                                FontSize="12"
+                                Foreground="{DynamicResource Win10DangerBrush}"
+                                Margin="0,6,0,0"
+                                Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Layer 1: Skins -->
+                    <Expander
+                        x:Name="SkinsExpander"
+                        Style="{StaticResource Win10ExpanderStyle}"
+                        Margin="0,0,0,12"
+                        Expanded="LayerExpander_Expanded"
+                        Collapsed="LayerExpander_Collapsed">
+                        <Expander.Header>
+                            <TextBlock x:Name="SkinsHeaderText" Text="红皮 &amp; 刀皮" FontSize="14" FontWeight="SemiBold" />
+                        </Expander.Header>
+                        <StackPanel>
+                            <!-- Red Skin -->
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name="RedSkinToggle" Style="{StaticResource Win10ToggleSwitchStyle}" Click="SkinToggle_Click" />
+                                <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="红皮" FontSize="13.5" FontWeight="Medium" />
+                                    <TextBlock x:Name="RedSkinSummaryText" FontSize="12" Foreground="{DynamicResource Win10TextSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="SelectRedSkinBtn" Grid.Column="2" Style="{StaticResource Win10ButtonStyle}" Content="选择" Click="SelectRedSkinBtn_Click" />
+                            </Grid>
+
+                            <!-- Special Gold Skin (Lab) -->
+                            <Grid x:Name="SpecialGoldSkinRow" Margin="0,0,0,10" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name="SpecialGoldSkinToggle" Style="{StaticResource Win10ToggleSwitchStyle}" Click="SkinToggle_Click" />
+                                <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="特殊金皮" FontSize="13.5" FontWeight="Medium" />
+                                    <TextBlock x:Name="SpecialGoldSkinSummaryText" FontSize="12" Foreground="{DynamicResource Win10TextSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="SelectSpecialGoldSkinBtn" Grid.Column="2" Style="{StaticResource Win10ButtonStyle}" Content="选择" Click="SelectSpecialGoldSkinBtn_Click" />
+                            </Grid>
+
+                            <!-- Gold Skin (Lab) -->
+                            <Grid x:Name="GoldSkinRow" Margin="0,0,0,10" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name="GoldSkinToggle" Style="{StaticResource Win10ToggleSwitchStyle}" Click="SkinToggle_Click" />
+                                <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="金皮" FontSize="13.5" FontWeight="Medium" />
+                                    <TextBlock x:Name="GoldSkinSummaryText" FontSize="12" Foreground="{DynamicResource Win10TextSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="SelectGoldSkinBtn" Grid.Column="2" Style="{StaticResource Win10ButtonStyle}" Content="选择" Click="SelectGoldSkinBtn_Click" />
+                            </Grid>
+
+                            <!-- Knife Skin -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name="KnifeSkinToggle" Style="{StaticResource Win10ToggleSwitchStyle}" Click="SkinToggle_Click" />
+                                <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="刀皮" FontSize="13.5" FontWeight="Medium" />
+                                    <TextBlock x:Name="KnifeSkinSummaryText" FontSize="12" Foreground="{DynamicResource Win10TextSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="SelectKnifeSkinBtn" Grid.Column="2" Style="{StaticResource Win10ButtonStyle}" Content="选择" Click="SelectKnifeSkinBtn_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
+
+                    <!-- Layer 2: SafeBox -->
+                    <Expander
+                        x:Name="SafeBoxExpander"
+                        Style="{StaticResource Win10ExpanderStyle}"
+                        Margin="0,0,0,12"
+                        Expanded="LayerExpander_Expanded"
+                        Collapsed="LayerExpander_Collapsed">
+                        <Expander.Header>
+                            <TextBlock Text="保险" FontSize="14" FontWeight="SemiBold" />
+                        </Expander.Header>
+                        <StackPanel>
+                            <TextBlock Text="保险格数" FontSize="13" Foreground="{DynamicResource Win10TextSecondaryBrush}" Margin="0,0,0,6" />
+                            <controls:QuickLevelSelector x:Name="SafeSlotsSelector" />
+
+                            <Grid x:Name="TrialCardRow" Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name="TrialCardToggle" Style="{StaticResource Win10ToggleSwitchStyle}" Click="TrialCardToggle_Click" />
+                                <TextBlock Grid.Column="1" Text="9格体验卡" FontSize="13.5" VerticalAlignment="Center" Margin="12,0,10,0" />
+                                <StackPanel x:Name="TrialCardCountPanel" Grid.Column="2" Orientation="Horizontal" Visibility="Collapsed">
+                                    <TextBox
+                                        x:Name="TrialCardCountBox"
+                                        Style="{StaticResource Win10TextBoxStyle}"
+                                        Width="84"
+                                        TextAlignment="Right"
+                                        helpers:TextBoxHint.Placeholder="可选"
+                                        TextChanged="TrialCardCountBox_TextChanged" />
+                                    <TextBlock Text="张" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
+
+                    <!-- Layer 3: Base (特勤处) -->
+                    <Expander
+                        x:Name="BaseExpander"
+                        Style="{StaticResource Win10ExpanderStyle}"
+                        Margin="0,0,0,12"
+                        Expanded="LayerExpander_Expanded"
+                        Collapsed="LayerExpander_Collapsed">
+                        <Expander.Header>
+                            <TextBlock Text="特勤处" FontSize="14" FontWeight="SemiBold" />
+                        </Expander.Header>
+                        <StackPanel>
+                            <TextBlock Text="体力（训练中心）" FontSize="13" Foreground="{DynamicResource Win10TextSecondaryBrush}" Margin="0,0,0,6" />
+                            <controls:QuickLevelSelector x:Name="StaminaSelector" Margin="0,0,0,8" />
+
+                            <TextBlock Text="负重（靶场）" FontSize="13" Foreground="{DynamicResource Win10TextSecondaryBrush}" Margin="0,0,0,6" />
+                            <controls:QuickLevelSelector x:Name="WeightSelector" Margin="0,0,0,8" />
+
+                            <TextBlock Text="潜水中心（可选）" FontSize="13" Foreground="{DynamicResource Win10TextSecondaryBrush}" Margin="0,0,0,6" />
+                            <controls:QuickLevelSelector x:Name="DivingSelector" Margin="0,0,0,8" />
+
+                            <TextBlock Text="洗消舱（可选）" FontSize="13" Foreground="{DynamicResource Win10TextSecondaryBrush}" Margin="0,0,0,6" />
+                            <controls:QuickLevelSelector x:Name="DecontaminationSelector" />
+                        </StackPanel>
+                    </Expander>
+
+                    <!-- Layer 4: Special Items -->
+                    <Expander
+                        x:Name="SpecialItemsExpander"
+                        Style="{StaticResource Win10ExpanderStyle}"
+                        Expanded="LayerExpander_Expanded"
+                        Collapsed="LayerExpander_Collapsed">
+                        <Expander.Header>
+                            <TextBlock Text="特殊物品" FontSize="14" FontWeight="SemiBold" />
+                        </Expander.Header>
+                        <StackPanel>
+                            <!-- A大子弹 -->
+                            <StackPanel Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox x:Name="ABigAmmoToggle" Style="{StaticResource Win10ToggleSwitchStyle}" Click="SpecialItemToggle_Click" />
+                                    <TextBlock Grid.Column="1" Text="A大子弹" FontSize="13.5" FontWeight="Medium" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                    <TextBlock x:Name="ABigAmmoSubtotalText" Grid.Column="2" FontSize="12" Foreground="{DynamicResource Win10AccentTextBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid x:Name="ABigAmmoInputs" Margin="0,8,0,0" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="ABigAmmoCountBox" Grid.Column="0" Style="{StaticResource Win10TextBoxStyle}" TextAlignment="Right" helpers:TextBoxHint.Placeholder="数量" TextChanged="SpecialItemInput_TextChanged" />
+                                    <TextBlock Grid.Column="1" Text="发" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                                    <TextBox x:Name="ABigAmmoPriceBox" Grid.Column="3" Style="{StaticResource Win10TextBoxStyle}" TextAlignment="Right" helpers:TextBoxHint.Placeholder="单价" TextChanged="SpecialItemInput_TextChanged" />
+                                    <TextBlock Grid.Column="4" Text="元/发" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                                </Grid>
+                            </StackPanel>
+
+                            <Border Height="1" Background="{DynamicResource Win10CardBorderBrush}" Margin="0,0,0,12" />
+
+                            <!-- 六套 -->
+                            <StackPanel Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox x:Name="Tier6ArmorToggle" Style="{StaticResource Win10ToggleSwitchStyle}" Click="SpecialItemToggle_Click" />
+                                    <TextBlock Grid.Column="1" Text="六套" FontSize="13.5" FontWeight="Medium" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                    <TextBlock x:Name="Tier6ArmorSubtotalText" Grid.Column="2" FontSize="12" Foreground="{DynamicResource Win10AccentTextBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid x:Name="Tier6ArmorInputs" Margin="0,8,0,0" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="Tier6ArmorCountBox" Grid.Column="0" Style="{StaticResource Win10TextBoxStyle}" TextAlignment="Right" helpers:TextBoxHint.Placeholder="数量" TextChanged="SpecialItemInput_TextChanged" />
+                                    <TextBlock Grid.Column="1" Text="套" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                                    <TextBox x:Name="Tier6ArmorPriceBox" Grid.Column="3" Style="{StaticResource Win10TextBoxStyle}" TextAlignment="Right" helpers:TextBoxHint.Placeholder="单价" TextChanged="SpecialItemInput_TextChanged" />
+                                    <TextBlock Grid.Column="4" Text="元/套" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                                </Grid>
+                            </StackPanel>
+
+                            <Border Height="1" Background="{DynamicResource Win10CardBorderBrush}" Margin="0,0,0,12" />
+
+                            <!-- 红弹 -->
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox x:Name="RedAmmoToggle" Style="{StaticResource Win10ToggleSwitchStyle}" Click="SpecialItemToggle_Click" />
+                                    <TextBlock Grid.Column="1" Text="红弹" FontSize="13.5" FontWeight="Medium" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                    <TextBlock x:Name="RedAmmoSubtotalText" Grid.Column="2" FontSize="12" Foreground="{DynamicResource Win10AccentTextBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid x:Name="RedAmmoInputs" Margin="0,8,0,0" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="RedAmmoCountBox" Grid.Column="0" Style="{StaticResource Win10TextBoxStyle}" TextAlignment="Right" helpers:TextBoxHint.Placeholder="数量" TextChanged="SpecialItemInput_TextChanged" />
+                                    <TextBlock Grid.Column="1" Text="组" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                                    <TextBox x:Name="RedAmmoPriceBox" Grid.Column="3" Style="{StaticResource Win10TextBoxStyle}" TextAlignment="Right" helpers:TextBoxHint.Placeholder="单价" TextChanged="SpecialItemInput_TextChanged" />
+                                    <TextBlock Grid.Column="4" Text="元/组" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Win10TextSecondaryBrush}" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Wide Mode Right Docked Summary Pane -->
+            <Border
+                x:Name="SideSummaryPane"
+                Grid.Column="1"
+                Background="{DynamicResource Win10CardBgBrush}"
+                BorderBrush="{DynamicResource Win10CardBorderBrush}"
+                BorderThickness="1,0,0,0"
+                Padding="18">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0">
+                        <TextBlock Text="折算结果" Style="{StaticResource Win10SectionTitleStyle}" Margin="0,0,0,8" />
+                        <TextBlock
+                            x:Name="SideRmbText"
+                            Text="—"
+                            FontSize="34"
+                            FontWeight="SemiBold"
+                            Typography.NumeralAlignment="Tabular"
+                            Foreground="{DynamicResource Win10AccentTextBrush}" />
+                        <TextBlock
+                            x:Name="SideBreakdownText"
+                            FontSize="12"
+                            Foreground="{DynamicResource Win10TextSecondaryBrush}"
+                            TextWrapping="Wrap"
+                            Margin="0,6,0,0" />
+                    </StackPanel>
+
+                    <ScrollViewer Grid.Row="1" Margin="0,14,0,14" VerticalScrollBarVisibility="Auto">
+                        <Border
+                            Background="{DynamicResource Win10SubtleFillBrush}"
+                            BorderBrush="{DynamicResource Win10CardBorderBrush}"
+                            BorderThickness="1"
+                            Padding="12,10">
+                            <StackPanel>
+                                <TextBlock Text="交易备注预览" FontSize="11.5" Foreground="{DynamicResource Win10TextSecondaryBrush}" Margin="0,0,0,6" />
+                                <TextBlock
+                                    x:Name="SideRemarkText"
+                                    Text="填写哈夫币数量与比例后自动生成"
+                                    FontSize="12.5"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </ScrollViewer>
+
+                    <StackPanel Grid.Row="2">
+                        <Button
+                            x:Name="SideCopyRemarkBtn"
+                            Style="{StaticResource Win10AccentButtonStyle}"
+                            Margin="0,0,0,8"
+                            ToolTip="复制备注 (Ctrl+Alt+C)"
+                            Click="CopyRemarkButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource Win10IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Text="复制完整备注" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            x:Name="SideCopyAmountBtn"
+                            Style="{StaticResource Win10ButtonStyle}"
+                            ToolTip="复制金额 (Ctrl+Shift+C)"
+                            Click="CopyAmountButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8A5;" FontFamily="{StaticResource Win10IconFont}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Text="仅复制金额" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Narrow Mode Sticky Bottom Result Bar -->
+        <Border
+            x:Name="BottomSummaryBar"
+            Grid.Row="1"
+            Background="{DynamicResource Win10CardBgBrush}"
+            BorderBrush="{DynamicResource Win10CardBorderBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="18,10"
+            Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock
+                        x:Name="BottomRmbText"
+                        Text="—"
+                        FontSize="22"
+                        FontWeight="SemiBold"
+                        Typography.NumeralAlignment="Tabular"
+                        Foreground="{DynamicResource Win10AccentTextBrush}" />
+                    <TextBlock
+                        x:Name="BottomRemarkText"
+                        FontSize="11.5"
+                        Foreground="{DynamicResource Win10TextSecondaryBrush}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BottomCopyRemarkBtn" Style="{StaticResource Win10AccentButtonStyle}" Content="复制备注" Margin="0,0,8,0" Click="CopyRemarkButton_Click" />
+                    <Button x:Name="BottomCopyAmountBtn" Style="{StaticResource Win10ButtonStyle}" Content="复制金额" Click="CopyAmountButton_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

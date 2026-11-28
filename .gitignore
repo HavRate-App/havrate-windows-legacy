@@ -1,0 +1,52 @@
+# Build outputs
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+ARM64/
+ARM/
+AppPackages/
+BundleArtifacts/
+TestResults/
+dist/
+publish/
+build/
+
+# Visual Studio / IDE
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.dbmdl
+*.jfm
+
+# NuGet / Packages
+*.nupkg
+*.snupkg
+packages/
+project.lock.json
+project.fragment.lock.json
+
+# Certificates & local signing keys
+*.pfx
+*.cer
+*.pvk
+*.snk
+
+# Packaging outputs
+*.msix
+*.msixbundle
+*.msixupload
+*.appx
+*.appxbundle
+*.appxupload
+*.appxsym
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini

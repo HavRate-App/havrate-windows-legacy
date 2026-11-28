@@ -1,0 +1,302 @@
+<Page
+    x:Class="HavRate.Win10.UWP.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:HavRate.Win10.UWP.Controls">
+
+    <ScrollViewer
+        x:Name="SettingsScrollViewer"
+        HorizontalScrollMode="Disabled"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        SizeChanged="SettingsScrollViewer_SizeChanged">
+        <Grid x:Name="ViewportGrid" HorizontalAlignment="Stretch" Padding="28,18,28,44">
+            <StackPanel x:Name="ContentStack" HorizontalAlignment="Center" Spacing="22">
+                <TextBlock Text="设置" FontSize="26" FontWeight="Light" Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
+
+                <!-- 1. 启动与默认 -->
+                <StackPanel Spacing="10">
+                    <TextBlock Text="启动与默认" Style="{StaticResource Win10SectionTitleStyle}" />
+                    <Border Style="{StaticResource Win10CardStyle}" Padding="16">
+                        <StackPanel Spacing="14">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="默认启动页" FontSize="14" />
+                                    <TextBlock Text="选择打开应用时默认进入的折算页面。" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                </StackPanel>
+                                <ComboBox x:Name="StartPageCombo" Grid.Column="1" CornerRadius="0" MinWidth="148" SelectionChanged="StartPageCombo_SelectionChanged">
+                                    <ComboBoxItem Content="纯币折算" />
+                                    <ComboBoxItem Content="进阶折算" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                            <StackPanel Spacing="6">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="默认折算比例" FontSize="14" />
+                                        <TextBlock Text="启动应用或点击「重置」时自动填入，留空则不预设。" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <TextBlock Text="1 :" VerticalAlignment="Center" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                        <TextBox x:Name="DefaultRateBox" CornerRadius="0" Width="96" PlaceholderText="例如 53" TextChanged="DefaultRateBox_TextChanged" />
+                                        <TextBlock Text="万" VerticalAlignment="Center" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                        <Button x:Name="ClearDefaultRateButton" Style="{StaticResource ButtonRevealStyle}" CornerRadius="0" Content="清除" Click="ClearDefaultRateButton_Click" Visibility="Collapsed" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="DefaultRateErrorText" Text="比例必须大于 0" FontSize="12" Foreground="{ThemeResource Win10DangerBrush}" Visibility="Collapsed" />
+                            </StackPanel>
+
+                            <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="默认哈夫币单位" FontSize="14" />
+                                    <TextBlock Text="启动应用或点击「重置」时默认选中的单位。" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                </StackPanel>
+                                <ComboBox x:Name="DefaultUnitCombo" Grid.Column="1" CornerRadius="0" MinWidth="148" SelectionChanged="DefaultUnitCombo_SelectionChanged">
+                                    <ComboBoxItem Content="无" />
+                                    <ComboBoxItem Content="K(千)" />
+                                    <ComboBoxItem Content="M(百万)" />
+                                    <ComboBoxItem Content="B(十亿)" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="特殊物品默认单价" FontSize="14" />
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="48" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="A大子弹" VerticalAlignment="Center" />
+                                    <TextBox x:Name="DefaultABigPriceBox" Grid.Column="1" CornerRadius="0" PlaceholderText="例如 0.5" TextAlignment="Right" TextChanged="DefaultPriceBox_TextChanged" />
+                                    <TextBlock Grid.Column="2" Text="元/发" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                </Grid>
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="48" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="六套" VerticalAlignment="Center" />
+                                    <TextBox x:Name="DefaultTier6PriceBox" Grid.Column="1" CornerRadius="0" PlaceholderText="例如 2" TextAlignment="Right" TextChanged="DefaultPriceBox_TextChanged" />
+                                    <TextBlock Grid.Column="2" Text="元/套" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                </Grid>
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="48" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="红弹" VerticalAlignment="Center" />
+                                    <TextBox x:Name="DefaultRedAmmoPriceBox" Grid.Column="1" CornerRadius="0" PlaceholderText="留空不预设" TextAlignment="Right" TextChanged="DefaultPriceBox_TextChanged" />
+                                    <TextBlock Grid.Column="2" Text="元/组" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 2. 折算与备注 -->
+                <StackPanel Spacing="10">
+                    <TextBlock Text="折算与备注" Style="{StaticResource Win10SectionTitleStyle}" />
+                    <Border Style="{StaticResource Win10CardStyle}" Padding="16">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="小数位数" VerticalAlignment="Center" />
+                                <ComboBox x:Name="PrecisionCombo" Grid.Column="1" CornerRadius="0" MinWidth="148" SelectionChanged="PrecisionCombo_SelectionChanged">
+                                    <ComboBoxItem Content="2位小数" />
+                                    <ComboBoxItem Content="1位小数" />
+                                    <ComboBoxItem Content="取整" />
+                                </ComboBox>
+                            </Grid>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="取整方式" VerticalAlignment="Center" />
+                                <ComboBox x:Name="RoundingCombo" Grid.Column="1" CornerRadius="0" MinWidth="148" SelectionChanged="RoundingCombo_SelectionChanged">
+                                    <ComboBoxItem Content="四舍五入" />
+                                    <ComboBoxItem Content="向下取整" />
+                                    <ComboBoxItem Content="向上取整" />
+                                </ComboBox>
+                            </Grid>
+                            <TextBlock x:Name="SampleCalcText" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" />
+
+                            <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="备注分隔符" VerticalAlignment="Center" />
+                                <ComboBox x:Name="SeparatorCombo" Grid.Column="1" CornerRadius="0" MinWidth="148" SelectionChanged="SeparatorCombo_SelectionChanged">
+                                    <ComboBoxItem Content="竖线 |" />
+                                    <ComboBoxItem Content="斜杠 /" />
+                                    <ComboBoxItem Content="空格" />
+                                    <ComboBoxItem Content="换行" />
+                                </ComboBox>
+                            </Grid>
+                            <Border Background="{ThemeResource Win10SubtleFillBrush}" CornerRadius="0" Padding="12,8">
+                                <TextBlock x:Name="SampleRemarkText" FontSize="12" TextWrapping="Wrap" />
+                            </Border>
+
+                            <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="备注附带特殊物品单价" FontSize="14" />
+                                    <TextBlock Text="开启后备注显示单价（如 A大子弹:10发(0.5元/发)）；关闭后仅显示数量。" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="IncludePriceToggle" Grid.Column="1" MinWidth="0" OnContent="开" OffContent="关" Toggled="IncludePriceToggle_Toggled" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 3. 外观与数据 -->
+                <StackPanel Spacing="10">
+                    <TextBlock Text="外观与数据" Style="{StaticResource Win10SectionTitleStyle}" />
+                    <Border Style="{StaticResource Win10CardStyle}" Padding="16">
+                        <StackPanel Spacing="14">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="主题模式" FontSize="14" />
+                                    <TextBlock Text="选择应用外观主题，同步 Windows 10 标题栏与 Acrylic 材质。" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                </StackPanel>
+                                <ComboBox x:Name="ThemeCombo" Grid.Column="1" CornerRadius="0" MinWidth="148" SelectionChanged="ThemeCombo_SelectionChanged">
+                                    <ComboBoxItem Content="跟随系统" />
+                                    <ComboBoxItem Content="浅色" />
+                                    <ComboBoxItem Content="深色" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="进阶折算默认展开层" FontSize="14" />
+                                <Grid ColumnSpacing="6" RowSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <ToggleButton x:Name="LayerSkinsToggle" Grid.Row="0" Grid.Column="0" Content="红皮 &amp; 刀皮" Style="{StaticResource Win10RevealToggleStyle}" Click="DefaultLayerToggle_Click" />
+                                    <ToggleButton x:Name="LayerSafeBoxToggle" Grid.Row="0" Grid.Column="1" Content="保险" Style="{StaticResource Win10RevealToggleStyle}" Click="DefaultLayerToggle_Click" />
+                                    <ToggleButton x:Name="LayerBaseToggle" Grid.Row="1" Grid.Column="0" Content="特勤处" Style="{StaticResource Win10RevealToggleStyle}" Click="DefaultLayerToggle_Click" />
+                                    <ToggleButton x:Name="LayerSpecialToggle" Grid.Row="1" Grid.Column="1" Content="特殊物品" Style="{StaticResource Win10RevealToggleStyle}" Click="DefaultLayerToggle_Click" />
+                                </Grid>
+                            </StackPanel>
+
+                            <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="复制时自动保存历史" VerticalAlignment="Center" />
+                                <ToggleSwitch x:Name="AutoSaveHistoryToggle" Grid.Column="1" MinWidth="0" OnContent="开" OffContent="关" Toggled="AutoSaveHistoryToggle_Toggled" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="历史保留上限" VerticalAlignment="Center" />
+                                <ComboBox x:Name="HistoryLimitCombo" Grid.Column="1" CornerRadius="0" MinWidth="148" SelectionChanged="HistoryLimitCombo_SelectionChanged">
+                                    <ComboBoxItem Content="20条" />
+                                    <ComboBoxItem Content="50条" />
+                                    <ComboBoxItem Content="100条" />
+                                </ComboBox>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button x:Name="ClearHistoryButton" Style="{StaticResource ButtonRevealStyle}" CornerRadius="0" Content="清空历史" Click="ClearHistoryButton_Click" />
+                                <Button Style="{StaticResource ButtonRevealStyle}" CornerRadius="0" Content="恢复默认设置" Click="ResetDefaultsButton_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 4. 关于（含时代铭牌！） -->
+                <StackPanel Spacing="10">
+                    <TextBlock Text="关于" Style="{StaticResource Win10SectionTitleStyle}" />
+                    <Border Style="{StaticResource Win10CardStyle}" Padding="16">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <controls:HavocBrandLogo Width="28" Height="31" VerticalAlignment="Center" />
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="哈夫币折算器" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="版本 V1.0" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="时代规范与技术栈" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Windows 10 · Fluent 1.0 (MDL2) / UWP" FontSize="13" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="运行架构" VerticalAlignment="Center" />
+                                <TextBlock x:Name="RuntimeArchText" Grid.Column="1" FontSize="13" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" VerticalAlignment="Center" />
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource Win10CardBorderBrush}" />
+
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="所有折算均在本机离线完成，不申请网络能力、不收集任何个人数据。历史记录与偏好设置仅保存在本机。" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="天空属于哈夫克！" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumLowBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>

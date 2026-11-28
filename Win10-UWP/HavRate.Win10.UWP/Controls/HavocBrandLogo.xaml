@@ -1,0 +1,16 @@
+<UserControl
+    x:Class="HavRate.Win10.UWP.Controls.HavocBrandLogo"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+    <Viewbox Stretch="Uniform">
+        <Canvas Width="243" Height="268">
+            <Path
+                Fill="{ThemeResource HavocBrandBrush}"
+                Data="M 0,145 L 76,69 L 76,207 L 99,184 L 99,0 L 145,46 L 145,151 L 76,220 Z" />
+            <Path
+                Fill="{ThemeResource HavocBrandBrush}"
+                Data="M 99,214 L 167.5,145.5 L 167.5,69.5 L 243,145 L 167.5,220.5 L 167.5,159 L 145,181.5 L 145,244 L 121.5,267.5 L 99,245 Z" />
+        </Canvas>
+    </Viewbox>
+</UserControl>

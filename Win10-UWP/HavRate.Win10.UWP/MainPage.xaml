@@ -1,0 +1,128 @@
+<Page
+    x:Class="HavRate.Win10.UWP.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
+    xmlns:controls="using:HavRate.Win10.UWP.Controls"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="Shortcut_NavPure" />
+            <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="Shortcut_NavAdvanced" />
+            <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="Shortcut_NavHistory" />
+            <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="Shortcut_NavLab" />
+            <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="Shortcut_NavSettings" />
+            <KeyboardAccelerator Key="C" Modifiers="Control,Shift" Invoked="Shortcut_CopyPrimary" />
+            <KeyboardAccelerator Key="C" Modifiers="Control,Menu" Invoked="Shortcut_CopyRemark" />
+            <KeyboardAccelerator Key="R" Modifiers="Control,Shift" Invoked="Shortcut_ResetPage" />
+            <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="Shortcut_ToggleCompactOverlay" />
+        </Grid.KeyboardAccelerators>
+
+        <!-- Authentic Windows 10 32px Extended Title Bar with Acrylic Backdrop Strip -->
+        <Grid
+            x:Name="AppTitleBar"
+            Grid.Row="0"
+            Height="32"
+            Background="{ThemeResource SystemControlAcrylicWindowBrush}"
+            Padding="12,0,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <controls:HavocBrandLogo Width="14" Height="16" VerticalAlignment="Center" />
+                <TextBlock
+                    Text="哈夫币折算器"
+                    FontSize="12"
+                    Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}"
+                    VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Windows 10 Fluent 1.0 NavigationView (Acrylic Pane + Reveal Highlight + 0px Sharp Edges) -->
+        <muxc:NavigationView
+            x:Name="NavView"
+            Grid.Row="1"
+            PaneDisplayMode="Auto"
+            OpenPaneLength="220"
+            CompactModeThresholdWidth="640"
+            ExpandedModeThresholdWidth="920"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            ItemInvoked="NavView_ItemInvoked"
+            SelectionChanged="NavView_SelectionChanged">
+
+            <muxc:NavigationView.MenuItems>
+                <muxc:NavigationViewItem x:Name="NavItemPure" Content="纯币折算" Tag="Pure" ToolTipService.ToolTip="纯币折算 (Ctrl+1)">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8EF;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItem x:Name="NavItemAdvanced" Content="进阶折算" Tag="Advanced" ToolTipService.ToolTip="进阶折算 (Ctrl+2)">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8AB;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItem x:Name="NavItemHistory" Content="折算历史" Tag="History" ToolTipService.ToolTip="折算历史 (Ctrl+3)">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE81C;" />
+                    </muxc:NavigationViewItem.Icon>
+                    <muxc:NavigationViewItem.InfoBadge>
+                        <muxc:InfoBadge x:Name="HistoryBadge" Value="0" Visibility="Collapsed" />
+                    </muxc:NavigationViewItem.InfoBadge>
+                </muxc:NavigationViewItem>
+            </muxc:NavigationView.MenuItems>
+
+            <muxc:NavigationView.FooterMenuItems>
+                <muxc:NavigationViewItem
+                    x:Name="NavItemPinTop"
+                    Content="画中画置顶"
+                    SelectsOnInvoked="False"
+                    ToolTipService.ToolTip="Windows 10 紧凑置顶模式 (Ctrl+Shift+T)">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon x:Name="PinTopIcon" FontFamily="Segoe MDL2 Assets" Glyph="&#xE718;" />
+                    </muxc:NavigationViewItem.Icon>
+                    <muxc:NavigationViewItem.InfoBadge>
+                        <muxc:InfoBadge x:Name="PinTopBadge" Visibility="Collapsed" />
+                    </muxc:NavigationViewItem.InfoBadge>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItemSeparator />
+
+                <muxc:NavigationViewItem x:Name="NavItemLab" Content="实验室" Tag="Lab" ToolTipService.ToolTip="实验室 (Ctrl+4)">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE9D9;" />
+                    </muxc:NavigationViewItem.Icon>
+                    <muxc:NavigationViewItem.InfoBadge>
+                        <muxc:InfoBadge x:Name="LabBadge" Value="0" Visibility="Collapsed" />
+                    </muxc:NavigationViewItem.InfoBadge>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItem x:Name="NavItemSettings" Content="设置" Tag="Settings" ToolTipService.ToolTip="设置 (Ctrl+5)">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE713;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+            </muxc:NavigationView.FooterMenuItems>
+
+            <Frame x:Name="ContentFrame" />
+        </muxc:NavigationView>
+
+        <!-- Floating Bottom-Center InfoBar -->
+        <muxc:InfoBar
+            x:Name="ToastInfoBar"
+            Grid.Row="1"
+            IsOpen="False"
+            IsClosable="True"
+            Severity="Success"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="16,0,16,20"
+            MinWidth="260"
+            MaxWidth="460" />
+    </Grid>
+</Page>
