@@ -1,5 +1,3 @@
-#include <windows.h>
-#include <winver.h>
 #include "resource.h"
 
 IDI_APP_ICON ICON "assets/AppIcon.ico"
@@ -7,20 +5,20 @@ IDI_APP_ICON ICON "assets/AppIcon.ico"
 1 VERSIONINFO
 FILEVERSION     1,0,0,0
 PRODUCTVERSION  1,0,0,0
-FILEOS          VOS__WINDOWS32
-FILETYPE        VFT_APP
+FILEOS          0x00000004L
+FILETYPE        0x00000001L
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
         BLOCK "080404B0"
         BEGIN
-            VALUE "CompanyName",      "HavRate-App"
-            VALUE "FileDescription",  "HavRate Windows Classic Edition (Pure C Win32)"
-            VALUE "FileVersion",      "1.0.0.0"
-            VALUE "InternalName",     "HavRate.Win9x.Classic"
-            VALUE "OriginalFilename", "HavRate-Win9x-Classic.exe"
-            VALUE "ProductName",      "HavRate"
-            VALUE "ProductVersion",   "1.0.0.0"
+            VALUE "CompanyName",      "HavRate-App\0"
+            VALUE "FileDescription",  "HavRate Windows Classic Edition (Pure C Win32)\0"
+            VALUE "FileVersion",      "1.0.0.0\0"
+            VALUE "InternalName",     "HavRate.Win9x.Classic\0"
+            VALUE "OriginalFilename", "HavRate-Win9x-Classic.exe\0"
+            VALUE "ProductName",      "HavRate\0"
+            VALUE "ProductVersion",   "1.0.0.0\0"
         END
     END
     BLOCK "VarFileInfo"
