@@ -1,4 +1,5 @@
-#include "../src/havoc_core.h"
+#include "../havoc_core.h"
+#include "../win_crt.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +26,22 @@ int main(void) {
         g_failures++;
     }
 
-    /* 2. Exact parity with spec/calc_test_vectors.json */
+    /* 2. Verify mini-CRT formatting, string helpers, and UTF-8 <-> UTF-16 roundtrip */
+    char fmt_buf[64];
+    crt_snprintf(fmt_buf, sizeof(fmt_buf), "%04u-%02d-%s-%ld", 7U, 5, "ok", 123456L);
+    check_eq("crt_snprintf", "basic", fmt_buf, "0007-05-ok-123456");
+    if (crt_strtol10("  42 ") != 42L || crt_strtol10("-17") != -17L || !crt_stristr_ascii("53.05M | 1:53", "53.05m")) {
+        fprintf(stderr, "FAIL mini-CRT helper check\n");
+        g_failures++;
+    }
+    uint16_t u16[128];
+    char u8_rt[256];
+    const char *sample_u8 = "哈夫币折算器 ¥100.09 · 蚀金玫瑰";
+    crt_utf8_to_utf16(sample_u8, u16, 128);
+    crt_utf16_to_utf8(u16, u8_rt, sizeof(u8_rt));
+    check_eq("utf8_utf16_rt", "roundtrip", u8_rt, sample_u8);
+
+    /* 3. Exact parity with spec/calc_test_vectors.json */
     struct {
         const char *id;
         const char *coin;
@@ -67,7 +83,9 @@ int main(void) {
         {"zero_rate_error", "53", UNIT_M, "0", "0", NULL, PREC_TWO, ROUND_HALF_UP, SEP_PIPE,
          CALC_ERROR, "", "", ""},
         {"incomplete_empty", "", UNIT_M, "53", "0", NULL, PREC_TWO, ROUND_HALF_UP, SEP_PIPE,
-         CALC_INCOMPLETE, "", "", ""}
+         CALC_INCOMPLETE, "", "", ""},
+        {"high_precision_huge_value", "999999999.123456", UNIT_B, "53.125", "1234.56", NULL, PREC_TWO, ROUND_HALF_UP, SEP_PIPE,
+         CALC_VALID, "1882352940761.07", "999999999.123456B | 1:53.125 | 1882352940761.07元", "纯币 ¥1882352939526.51 + 特殊物品 ¥1234.56"}
     };
 
     int n = (int)(sizeof(cases) / sizeof(cases[0]));
@@ -90,7 +108,7 @@ int main(void) {
         }
     }
 
-    /* 3. Verify FormatAttributesSummary parity */
+    /* 4. Verify FormatAttributesSummary parity */
     AdvancedAttrs attrs;
     memset(&attrs, 0, sizeof(attrs));
     attrs.has_red_skin = 1;
@@ -110,7 +128,7 @@ int main(void) {
              "红皮:蚀金玫瑰 刀皮:赤枭 保险:6格 体力:5级 负重:5级 A大子弹:10发(0.5元/发) 六套:3套(2元/套)");
 
     if (g_failures == 0) {
-        printf("ALL %d C CORE PARITY TESTS + 40-SKIN CATALOG PASSED!\n", n + 1);
+        printf("ALL %d PURE-32BIT ZERO-CRT CORE PARITY TESTS + 40-SKIN CATALOG PASSED!\n", n + 2);
         return 0;
     }
     return 1;

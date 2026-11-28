@@ -115,7 +115,7 @@ namespace HavRate.Win7.Aero.Views
                 if (Store.ShowSpecialGoldSkin) headerParts.Add("特殊金皮");
                 if (Store.ShowGoldSkin) headerParts.Add("金皮");
                 headerParts.Add("刀皮");
-                SkinsHeaderText.Text = string.Join(" / ", headerParts);
+                SkinsHeaderText.Text = string.Join(" / ", headerParts.ToArray());
 
                 RedSkinToggle.IsChecked = Store.HasRedSkin;
                 RedSkinSummaryText.Text = FormatSkinPreview(Store.HasRedSkin, Store.SelectedRedSkins);
@@ -218,7 +218,9 @@ namespace HavRate.Win7.Aero.Views
         {
             if (!enabled) return "未开启";
             if (selected == null || selected.Count == 0) return "已开启（未指定款式）";
-            return string.Join("、", selected);
+            var arr = new string[selected.Count];
+            for (int i = 0; i < selected.Count; i++) arr[i] = selected[i];
+            return string.Join("、", arr);
         }
 
         private static string FormatItemSubtotal(bool enabled, string countText, string priceText)

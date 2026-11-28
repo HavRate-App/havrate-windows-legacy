@@ -1,0 +1,31 @@
+#include "resource.h"
+
+IDI_APP_ICON ICON "assets/AppIcon.ico"
+
+/* ComCtl32 v6 visual styles manifest — activates native Windows XP Luna theming */
+1 24 "src/app.manifest"
+
+1 VERSIONINFO
+FILEVERSION     1,0,0,0
+PRODUCTVERSION  1,0,0,0
+FILEOS          0x00000004L
+FILETYPE        0x00000001L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404B0"
+        BEGIN
+            VALUE "CompanyName",      "HavRate-App\0"
+            VALUE "FileDescription",  "HavRate Windows XP Luna Edition (Pure C Win32 + ComCtl32 v6)\0"
+            VALUE "FileVersion",      "1.0.0.0\0"
+            VALUE "InternalName",     "HavRate.WinXP.Luna\0"
+            VALUE "OriginalFilename", "HavRate-WinXP-Luna.exe\0"
+            VALUE "ProductName",      "HavRate\0"
+            VALUE "ProductVersion",   "1.0.0.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END

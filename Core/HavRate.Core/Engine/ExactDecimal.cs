@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
+#if !NET35
 using System.Numerics;
+#endif
 using HavRate.Core.Enums;
 
 namespace HavRate.Core.Engine
@@ -53,7 +55,7 @@ namespace HavRate.Core.Engine
         public static bool TryParse(string raw, out ExactDecimal result)
         {
             result = Zero;
-            if (string.IsNullOrWhiteSpace(raw)) return false;
+            if (Net35Compat.IsNullOrWhiteSpace(raw)) return false;
 
             string trimmed = raw.Trim();
             if (trimmed.Length == 0 || trimmed.Length > MaxAllowedDigits + 1) return false;

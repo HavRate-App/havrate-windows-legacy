@@ -1,10 +1,8 @@
 #include "havoc_core.h"
+#include "win_crt.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-#define BASE 1000000000ULL
+/* Pure 32-bit base-10000 arithmetic: 9999 * 9999 + 9999 + 10000 < 2^32 (zero uint64_t / zero libgcc) */
+#define BASE 10000U
 
 static const SkinCatalogItem kRedSkins[] = {
     {"蚀金玫瑰", "红狼"},
@@ -123,10 +121,10 @@ int havoc_precision_scale(AmountPrecision prec) {
     }
 }
 
-/* ==================== BigUInt (base 10^9) ==================== */
+/* ==================== BigUInt (pure 32-bit, base 10000) ==================== */
 
 static void bu_zero(BigUInt *a) {
-    memset(a, 0, sizeof(*a));
+    crt_memset(a, 0, sizeof(*a));
 }
 
 static void bu_trim(BigUInt *a) {
@@ -139,10 +137,10 @@ static int bu_is_zero(const BigUInt *a) {
     return a->len == 0;
 }
 
-static void bu_from_u64(BigUInt *a, uint64_t v) {
+static void bu_from_u32(BigUInt *a, uint32_t v) {
     bu_zero(a);
     while (v > 0 && a->len < HAVOC_MAX_LIMBS) {
-        a->limbs[a->len++] = (uint32_t)(v % BASE);
+        a->limbs[a->len++] = v % BASE;
         v /= BASE;
     }
 }
@@ -156,64 +154,77 @@ static int bu_cmp(const BigUInt *a, const BigUInt *b) {
 }
 
 static void bu_add_u32(BigUInt *a, uint32_t v) {
-    uint64_t carry = v;
+    uint32_t carry = v;
     for (int i = 0; i < a->len && carry > 0; i++) {
-        uint64_t sum = (uint64_t)a->limbs[i] + carry;
-        a->limbs[i] = (uint32_t)(sum % BASE);
+        uint32_t sum = a->limbs[i] + carry;
+        a->limbs[i] = sum % BASE;
         carry = sum / BASE;
     }
-    if (carry > 0 && a->len < HAVOC_MAX_LIMBS) {
-        a->limbs[a->len++] = (uint32_t)carry;
-    }
-}
-
-static void bu_mul_u32(BigUInt *a, uint32_t m) {
-    if (m == 0 || a->len == 0) {
-        bu_zero(a);
-        return;
-    }
-    uint64_t carry = 0;
-    for (int i = 0; i < a->len; i++) {
-        uint64_t prod = (uint64_t)a->limbs[i] * m + carry;
-        a->limbs[i] = (uint32_t)(prod % BASE);
-        carry = prod / BASE;
-    }
     while (carry > 0 && a->len < HAVOC_MAX_LIMBS) {
-        a->limbs[a->len++] = (uint32_t)(carry % BASE);
+        a->limbs[a->len++] = carry % BASE;
         carry /= BASE;
     }
 }
 
+static void bu_mul_small(BigUInt *a, uint32_t m) {
+    /* Requires m <= 10000 so limb * m + carry < 2^32 */
+    if (m == 0 || a->len == 0) {
+        bu_zero(a);
+        return;
+    }
+    uint32_t carry = 0;
+    for (int i = 0; i < a->len; i++) {
+        uint32_t prod = a->limbs[i] * m + carry;
+        a->limbs[i] = prod % BASE;
+        carry = prod / BASE;
+    }
+    while (carry > 0 && a->len < HAVOC_MAX_LIMBS) {
+        a->limbs[a->len++] = carry % BASE;
+        carry /= BASE;
+    }
+}
+
+static void bu_div_small(BigUInt *a, uint32_t d) {
+    /* Exact integer division by small d (e.g., 10) where (d-1)*BASE + 9999 < 2^32 */
+    uint32_t rem = 0;
+    for (int i = a->len - 1; i >= 0; i--) {
+        uint32_t cur = rem * BASE + a->limbs[i];
+        a->limbs[i] = cur / d;
+        rem = cur % d;
+    }
+    bu_trim(a);
+}
+
 static void bu_mul_pow10(BigUInt *a, int n) {
     if (n <= 0 || a->len == 0) return;
-    while (n >= 9) {
+    while (n >= 4) {
         if (a->len < HAVOC_MAX_LIMBS) {
-            memmove(&a->limbs[1], &a->limbs[0], (size_t)a->len * sizeof(uint32_t));
+            crt_memmove(&a->limbs[1], &a->limbs[0], (size_t)a->len * sizeof(uint32_t));
             a->limbs[0] = 0;
             a->len++;
         }
-        n -= 9;
+        n -= 4;
     }
     uint32_t p = 1;
-    while (n-- > 0) p *= 10;
-    if (p > 1) bu_mul_u32(a, p);
+    while (n-- > 0) p *= 10U;
+    if (p > 1U) bu_mul_small(a, p);
 }
 
 static void bu_add(const BigUInt *a, const BigUInt *b, BigUInt *out) {
     BigUInt r;
     bu_zero(&r);
     int n = (a->len > b->len) ? a->len : b->len;
-    uint64_t carry = 0;
+    uint32_t carry = 0;
     for (int i = 0; i < n && i < HAVOC_MAX_LIMBS; i++) {
-        uint64_t s = carry;
+        uint32_t s = carry;
         if (i < a->len) s += a->limbs[i];
         if (i < b->len) s += b->limbs[i];
-        r.limbs[i] = (uint32_t)(s % BASE);
+        r.limbs[i] = s % BASE;
         carry = s / BASE;
         r.len = i + 1;
     }
     if (carry > 0 && r.len < HAVOC_MAX_LIMBS) {
-        r.limbs[r.len++] = (uint32_t)carry;
+        r.limbs[r.len++] = carry;
     }
     bu_trim(&r);
     *out = r;
@@ -222,11 +233,11 @@ static void bu_add(const BigUInt *a, const BigUInt *b, BigUInt *out) {
 static void bu_sub(const BigUInt *a, const BigUInt *b, BigUInt *out) {
     /* Assumes a >= b */
     BigUInt r = *a;
-    int64_t borrow = 0;
+    int32_t borrow = 0;
     for (int i = 0; i < r.len; i++) {
-        int64_t diff = (int64_t)r.limbs[i] - borrow - (i < b->len ? (int64_t)b->limbs[i] : 0);
+        int32_t diff = (int32_t)r.limbs[i] - borrow - (i < b->len ? (int32_t)b->limbs[i] : 0);
         if (diff < 0) {
-            diff += (int64_t)BASE;
+            diff += (int32_t)BASE;
             borrow = 1;
         } else {
             borrow = 0;
@@ -245,17 +256,17 @@ static void bu_mul(const BigUInt *a, const BigUInt *b, BigUInt *out) {
         return;
     }
     for (int i = 0; i < a->len; i++) {
-        uint64_t carry = 0;
+        uint32_t carry = 0;
         for (int j = 0; j < b->len && (i + j) < HAVOC_MAX_LIMBS; j++) {
-            uint64_t cur = (uint64_t)r.limbs[i + j] + (uint64_t)a->limbs[i] * b->limbs[j] + carry;
-            r.limbs[i + j] = (uint32_t)(cur % BASE);
+            uint32_t cur = r.limbs[i + j] + a->limbs[i] * b->limbs[j] + carry;
+            r.limbs[i + j] = cur % BASE;
             carry = cur / BASE;
             if (i + j + 1 > r.len) r.len = i + j + 1;
         }
         int k = i + b->len;
         while (carry > 0 && k < HAVOC_MAX_LIMBS) {
-            uint64_t cur = (uint64_t)r.limbs[k] + carry;
-            r.limbs[k] = (uint32_t)(cur % BASE);
+            uint32_t cur = r.limbs[k] + carry;
+            r.limbs[k] = cur % BASE;
             carry = cur / BASE;
             k++;
             if (k > r.len) r.len = k;
@@ -268,20 +279,19 @@ static void bu_mul(const BigUInt *a, const BigUInt *b, BigUInt *out) {
 static void bu_to_string(const BigUInt *a, char *out, size_t out_sz) {
     if (out_sz == 0) return;
     if (a->len == 0) {
-        snprintf(out, out_sz, "0");
+        crt_snprintf(out, out_sz, "0");
         return;
     }
-    char buf[HAVOC_MAX_LIMBS * 9 + 16];
-    int pos = snprintf(buf, sizeof(buf), "%u", a->limbs[a->len - 1]);
+    char buf[HAVOC_MAX_LIMBS * 4 + 16];
+    int pos = crt_snprintf(buf, sizeof(buf), "%u", (unsigned int)a->limbs[a->len - 1]);
     for (int i = a->len - 2; i >= 0; i--) {
-        pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%09u", a->limbs[i]);
+        pos += crt_snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%04u", (unsigned int)a->limbs[i]);
     }
-    snprintf(out, out_sz, "%s", buf);
+    crt_snprintf(out, out_sz, "%s", buf);
 }
 
-/* General exact division: a = q * b + rem (digit-by-digit in base 10 via decimal expansion for simplicity & zero bugs) */
 static void bu_divmod(const BigUInt *a, const BigUInt *b, BigUInt *q_out, BigUInt *rem_out) {
-    char a_digits[HAVOC_MAX_LIMBS * 9 + 16];
+    char a_digits[HAVOC_MAX_LIMBS * 4 + 16];
     bu_to_string(a, a_digits, sizeof(a_digits));
 
     BigUInt q, rem;
@@ -289,14 +299,14 @@ static void bu_divmod(const BigUInt *a, const BigUInt *b, BigUInt *q_out, BigUIn
     bu_zero(&rem);
 
     for (const char *p = a_digits; *p; p++) {
-        bu_mul_u32(&rem, 10);
+        bu_mul_small(&rem, 10U);
         bu_add_u32(&rem, (uint32_t)(*p - '0'));
         uint32_t digit = 0;
         while (bu_cmp(&rem, b) >= 0) {
             bu_sub(&rem, b, &rem);
             digit++;
         }
-        bu_mul_u32(&q, 10);
+        bu_mul_small(&q, 10U);
         if (digit > 0) bu_add_u32(&q, digit);
     }
     bu_trim(&q);
@@ -318,11 +328,8 @@ static void ed_normalize(ExactDecimal *d) {
         d->scale = 0;
         return;
     }
-    while (d->scale > 0 && (d->unscaled.limbs[0] % 10 == 0)) {
-        BigUInt ten, q, r;
-        bu_from_u64(&ten, 10);
-        bu_divmod(&d->unscaled, &ten, &q, &r);
-        d->unscaled = q;
+    while (d->scale > 0 && (d->unscaled.limbs[0] % 10U == 0U)) {
+        bu_div_small(&d->unscaled, 10U);
         d->scale--;
     }
 }
@@ -335,7 +342,7 @@ int ed_parse(const char *raw, ExactDecimal *out) {
     ed_zero(out);
     if (!raw) return 0;
     while (*raw == ' ' || *raw == '\t') raw++;
-    size_t len = strlen(raw);
+    size_t len = crt_strlen(raw);
     while (len > 0 && (raw[len - 1] == ' ' || raw[len - 1] == '\t')) len--;
     if (len == 0) return 0;
 
@@ -349,7 +356,7 @@ int ed_parse(const char *raw, ExactDecimal *out) {
         char c = raw[i];
         if (c >= '0' && c <= '9') {
             seen_digit = 1;
-            bu_mul_u32(&val, 10);
+            bu_mul_small(&val, 10U);
             bu_add_u32(&val, (uint32_t)(c - '0'));
             if (seen_dot) scale++;
         } else if (c == '.' && !seen_dot) {
@@ -386,26 +393,26 @@ void ed_mul(const ExactDecimal *a, const ExactDecimal *b, ExactDecimal *out) {
 }
 
 static void format_scaled_bu(const BigUInt *unscaled, int scale, char *out, size_t out_sz) {
-    char digits[HAVOC_MAX_LIMBS * 9 + 16];
+    char digits[HAVOC_MAX_LIMBS * 4 + 16];
     bu_to_string(unscaled, digits, sizeof(digits));
     if (scale <= 0) {
-        snprintf(out, out_sz, "%s", digits);
+        crt_snprintf(out, out_sz, "%s", digits);
         return;
     }
-    int dlen = (int)strlen(digits);
+    int dlen = (int)crt_strlen(digits);
     if (dlen <= scale) {
-        char buf[HAVOC_MAX_LIMBS * 9 + 32];
-        int p = snprintf(buf, sizeof(buf), "0.");
-        for (int i = 0; i < scale - dlen; i++) buf[p++] = '0';
-        snprintf(buf + p, sizeof(buf) - (size_t)p, "%s", digits);
-        snprintf(out, out_sz, "%s", buf);
+        char buf[HAVOC_MAX_LIMBS * 4 + 32];
+        int p = crt_snprintf(buf, sizeof(buf), "0.");
+        for (int i = 0; i < scale - dlen && p + 2 < (int)sizeof(buf); i++) buf[p++] = '0';
+        crt_snprintf(buf + p, sizeof(buf) - (size_t)p, "%s", digits);
+        crt_snprintf(out, out_sz, "%s", buf);
     } else {
         int int_len = dlen - scale;
-        char buf[HAVOC_MAX_LIMBS * 9 + 32];
-        memcpy(buf, digits, (size_t)int_len);
+        char buf[HAVOC_MAX_LIMBS * 4 + 32];
+        crt_memcpy(buf, digits, (size_t)int_len);
         buf[int_len] = '.';
-        strcpy(buf + int_len + 1, digits + int_len);
-        snprintf(out, out_sz, "%s", buf);
+        crt_strcpy(buf + int_len + 1, digits + int_len);
+        crt_snprintf(out, out_sz, "%s", buf);
     }
 }
 
@@ -422,7 +429,6 @@ int ed_divide_and_format(const ExactDecimal *num, const ExactDecimal *den,
 
     BigUInt n = num->unscaled;
     BigUInt d = den->unscaled;
-    /* Compute (n / 10^num.scale) / (d / 10^den.scale) * 10^scale */
     int pow_shift = den->scale + scale - num->scale;
     if (pow_shift > 0) {
         bu_mul_pow10(&n, pow_shift);
@@ -435,12 +441,12 @@ int ed_divide_and_format(const ExactDecimal *num, const ExactDecimal *den,
 
     if (!bu_is_zero(&rem)) {
         if (rounding == ROUND_CEILING) {
-            bu_add_u32(&q, 1);
+            bu_add_u32(&q, 1U);
         } else if (rounding == ROUND_HALF_UP) {
             BigUInt twice_rem = rem;
-            bu_mul_u32(&twice_rem, 2);
+            bu_mul_small(&twice_rem, 2U);
             if (bu_cmp(&twice_rem, &d) >= 0) {
-                bu_add_u32(&q, 1);
+                bu_add_u32(&q, 1U);
             }
         }
     }
@@ -513,13 +519,13 @@ int havoc_parse_coin_input(const char *in, char *num_out, size_t num_sz, CoinUni
 void havoc_calc_special_subtotal(int enabled, const char *count_text, const char *price_text, ExactDecimal *out) {
     ed_zero(out);
     if (!enabled || !count_text || !price_text) return;
-    long count = strtol(count_text, NULL, 10);
+    long count = crt_strtol10(count_text);
     if (count <= 0) return;
     ExactDecimal price;
     if (!ed_parse(price_text, &price) || !ed_is_positive(&price)) return;
     ExactDecimal cnt_dec;
     ed_zero(&cnt_dec);
-    bu_from_u64(&cnt_dec.unscaled, (uint64_t)count);
+    bu_from_u32(&cnt_dec.unscaled, (uint32_t)count);
     ed_mul(&price, &cnt_dec, out);
 }
 
@@ -535,9 +541,9 @@ void havoc_calc_total_special_rmb(const AdvancedAttrs *attrs, ExactDecimal *out)
 }
 
 static void append_str(char *buf, size_t sz, const char *s) {
-    size_t cur = strlen(buf);
+    size_t cur = crt_strlen(buf);
     if (cur + 1 < sz) {
-        snprintf(buf + cur, sz - cur, "%s", s);
+        crt_snprintf(buf + cur, sz - cur, "%s", s);
     }
 }
 
@@ -575,10 +581,10 @@ static void append_qty_part(char *buf, size_t sz, const char *label, int enabled
     append_str(buf, sz, label);
     append_str(buf, sz, ":");
 
-    long cnt = (count_text && count_text[0]) ? strtol(count_text, NULL, 10) : 0;
+    long cnt = (count_text && count_text[0]) ? crt_strtol10(count_text) : 0;
     if (cnt > 0) {
         char num[32];
-        snprintf(num, sizeof(num), "%ld%s", cnt, unit_suffix);
+        crt_snprintf(num, sizeof(num), "%ld%s", cnt, unit_suffix);
         append_str(buf, sz, num);
     } else {
         append_str(buf, sz, "有");
@@ -589,7 +595,7 @@ static void append_qty_part(char *buf, size_t sz, const char *label, int enabled
         if (ed_parse(price_text, &p) && ed_is_positive(&p)) {
             char pstr[64], tail[96];
             ed_clean_string(&p, pstr, sizeof(pstr));
-            snprintf(tail, sizeof(tail), "(%s元/%s)", pstr, unit_suffix);
+            crt_snprintf(tail, sizeof(tail), "(%s元/%s)", pstr, unit_suffix);
             append_str(buf, sz, tail);
         }
     }
@@ -610,20 +616,20 @@ void havoc_format_attributes_summary(const AdvancedAttrs *attrs, char *out, size
     append_skin_part(out, out_sz, "刀皮", attrs->has_knife_skin, SKIN_KNIFE, attrs->knife_mask, 1);
 
     char tmp[64];
-    snprintf(tmp, sizeof(tmp), " 保险:%d格", attrs->safe_slots);
+    crt_snprintf(tmp, sizeof(tmp), " 保险:%d格", attrs->safe_slots);
     append_str(out, out_sz, tmp);
 
     append_qty_part(out, out_sz, "9格体验卡", attrs->has_trial_card, attrs->trial_card_count, "张", NULL, 0);
 
-    snprintf(tmp, sizeof(tmp), " 体力:%d级 负重:%d级", attrs->stamina_level, attrs->weight_level);
+    crt_snprintf(tmp, sizeof(tmp), " 体力:%d级 负重:%d级", attrs->stamina_level, attrs->weight_level);
     append_str(out, out_sz, tmp);
 
     if (attrs->diving_level > 0) {
-        snprintf(tmp, sizeof(tmp), " 潜水中心:%d级", attrs->diving_level);
+        crt_snprintf(tmp, sizeof(tmp), " 潜水中心:%d级", attrs->diving_level);
         append_str(out, out_sz, tmp);
     }
     if (attrs->decontam_level > 0) {
-        snprintf(tmp, sizeof(tmp), " 洗消舱:%d级", attrs->decontam_level);
+        crt_snprintf(tmp, sizeof(tmp), " 洗消舱:%d级", attrs->decontam_level);
         append_str(out, out_sz, tmp);
     }
 
@@ -638,10 +644,10 @@ void havoc_format_attributes_summary(const AdvancedAttrs *attrs, char *out, size
 static void get_unit_to_wan_mult(CoinUnit unit, ExactDecimal *out) {
     ed_zero(out);
     switch (unit) {
-        case UNIT_NONE: bu_from_u64(&out->unscaled, 1); out->scale = 4; break;
-        case UNIT_K:    bu_from_u64(&out->unscaled, 1); out->scale = 1; break;
-        case UNIT_B:    bu_from_u64(&out->unscaled, 100000); out->scale = 0; break;
-        default:        bu_from_u64(&out->unscaled, 100); out->scale = 0; break;
+        case UNIT_NONE: bu_from_u32(&out->unscaled, 1U); out->scale = 4; break;
+        case UNIT_K:    bu_from_u32(&out->unscaled, 1U); out->scale = 1; break;
+        case UNIT_B:    bu_from_u32(&out->unscaled, 100000U); out->scale = 0; break;
+        default:        bu_from_u32(&out->unscaled, 100U); out->scale = 0; break;
     }
 }
 
@@ -649,7 +655,7 @@ void havoc_calculate(const char *coin_text, CoinUnit coin_unit, const char *rate
                      const char *attrs_summary, const ExactDecimal *extra_rmb,
                      AmountPrecision precision, AmountRounding rounding, RemarkSeparator sep,
                      CalcResult *out) {
-    memset(out, 0, sizeof(*out));
+    crt_memset(out, 0, sizeof(*out));
     if (!coin_text || !rate_text) {
         out->status = CALC_INCOMPLETE;
         return;
@@ -664,17 +670,17 @@ void havoc_calculate(const char *coin_text, CoinUnit coin_unit, const char *rate
     ExactDecimal coins_in, rate;
     if (!ed_parse(coin_text, &coins_in)) {
         out->status = CALC_ERROR;
-        snprintf(out->error_msg, sizeof(out->error_msg), "请输入有效的哈夫币数量");
+        crt_snprintf(out->error_msg, sizeof(out->error_msg), "请输入有效的哈夫币数量");
         return;
     }
     if (!ed_parse(rate_text, &rate)) {
         out->status = CALC_ERROR;
-        snprintf(out->error_msg, sizeof(out->error_msg), "请输入有效的比例");
+        crt_snprintf(out->error_msg, sizeof(out->error_msg), "请输入有效的比例");
         return;
     }
     if (!ed_is_positive(&rate)) {
         out->status = CALC_ERROR;
-        snprintf(out->error_msg, sizeof(out->error_msg), "比例必须大于 0");
+        crt_snprintf(out->error_msg, sizeof(out->error_msg), "比例必须大于 0");
         return;
     }
 
@@ -694,7 +700,7 @@ void havoc_calculate(const char *coin_text, CoinUnit coin_unit, const char *rate
     int scale = havoc_precision_scale(precision);
     if (!ed_divide_and_format(&total_num, &rate, scale, rounding, out->rmb_formatted, sizeof(out->rmb_formatted))) {
         out->status = CALC_ERROR;
-        snprintf(out->error_msg, sizeof(out->error_msg), "数值超出计算范围");
+        crt_snprintf(out->error_msg, sizeof(out->error_msg), "数值超出计算范围");
         return;
     }
 
@@ -702,7 +708,7 @@ void havoc_calculate(const char *coin_text, CoinUnit coin_unit, const char *rate
         char coin_only[128], extra_str[64];
         ed_divide_and_format(&coins_wan, &rate, scale, rounding, coin_only, sizeof(coin_only));
         ed_clean_string(extra_rmb, extra_str, sizeof(extra_str));
-        snprintf(out->breakdown, sizeof(out->breakdown), "纯币 ¥%s + 特殊物品 ¥%s", coin_only, extra_str);
+        crt_snprintf(out->breakdown, sizeof(out->breakdown), "纯币 ¥%s + 特殊物品 ¥%s", coin_only, extra_str);
     }
 
     char clean_coin[128], clean_rate[128];
@@ -711,13 +717,13 @@ void havoc_calculate(const char *coin_text, CoinUnit coin_unit, const char *rate
 
     const char *s = (sep == SEP_NEWLINE) ? "\n" : havoc_sep_text(sep);
     if (attrs_summary && attrs_summary[0] != '\0') {
-        snprintf(out->remark, sizeof(out->remark), "%s%s%s1:%s%s%s元%s%s",
-                 clean_coin, havoc_unit_suffix(coin_unit), s,
-                 clean_rate, s, out->rmb_formatted, s, attrs_summary);
+        crt_snprintf(out->remark, sizeof(out->remark), "%s%s%s1:%s%s%s元%s%s",
+                     clean_coin, havoc_unit_suffix(coin_unit), s,
+                     clean_rate, s, out->rmb_formatted, s, attrs_summary);
     } else {
-        snprintf(out->remark, sizeof(out->remark), "%s%s%s1:%s%s%s元",
-                 clean_coin, havoc_unit_suffix(coin_unit), s,
-                 clean_rate, s, out->rmb_formatted);
+        crt_snprintf(out->remark, sizeof(out->remark), "%s%s%s1:%s%s%s元",
+                     clean_coin, havoc_unit_suffix(coin_unit), s,
+                     clean_rate, s, out->rmb_formatted);
     }
 
     out->status = CALC_VALID;

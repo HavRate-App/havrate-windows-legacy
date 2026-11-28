@@ -1,16 +1,23 @@
-# Era 2 · Windows Vista / 7 — Windows Aero
+# Era 2 · Windows Vista / 7 Aero 版 (`editions/Windows7`)
 
-本目录收录 **哈夫币折算器** 遵循 **Windows Vista / 7 官方 Windows Aero UX 指南** 构建的原生 **WPF (`.NET Framework 4.5.2`)** 版本。
+- **设计规范**：Microsoft Windows Vista / 7 **Windows Aero**（2007–2012）
+- **原生技术栈**：WPF (`PresentationFramework.Aero`) · **`.NET Framework 3.5`** + 双 CLR `App.config`
+- **零外部运行库 / 原版裸机即开**：
+  - **2009 原版 Windows 7 RTM / SP1 裸机**：系统光盘自带 `.NET Framework 3.5.1`（CLR `v2.0.50727`），解压即开、无需联网安装任何运行库！
+  - **现代 Windows 10 / 11**：同目录附带的 `HavRate.Win7.Aero.exe.config` 优先声明 `<supportedRuntime version="v4.0" />`，自动由系统内置 `.NET 4.8` 运行，不会弹出“下载 .NET 3.5”提示！
+  - `Core/HavRate.Core` 内置 `net35` 专属无依赖任意精度 `BigInteger`，保持 100% 跨平台零误差算术一致。
 
-## 设计与精简亮点
+## 时代视觉特征
 
-- **零第三方运行库**：仅依赖系统框架与内置的 `PresentationFramework.Aero.dll`，构建产物仅 `HavRate.Win7.Aero.exe` + `HavRate.Core.dll`（约 180 KB），免安装免证书双击即用。
-- **真实 DWM Aero Glass**：在真实 Windows Vista / 7 上启用 `DwmExtendFrameIntoClientArea` 将系统毛玻璃延伸至顶部命令栏；在 Windows 10 / 11 上自动回退为高还原度 Aero 蓝晶玻璃高光横幅。
-- **100% Vista / 7 原生视觉语言**：`#003399` Main Instruction 皇家蓝主标题、双段玻璃高光按钮、蓝宝石玻璃主按钮、冰蓝控制面板导航栏、圆形玻璃折叠箭头、底部详情状态栏、纯矢量 WPF 图标（不依赖 Win10 字体，在老系统零方块缺字）。
-- **全功能一致**：完整支持纯币折算、进阶折算（40 款皮肤 / 保险 / 特勤处 / 特殊物品）、历史搜索、实验室开关、17 项设置与快捷键。
+- **真实 Aero Glass**：在开启 DWM 透明的 Windows Vista / 7 上通过 `DwmExtendFrameIntoClientArea` 将顶部玻璃无缝延伸入窗口顶栏；在 Basic 主题或 Win10/11 上自动呈现精致的冰蓝镜面玻璃高光横幅。
+- **双段镜面玻璃按钮**、冰蓝渐变左侧控制面板窗格、`#003399` Main Instruction 主指令蓝色大标题。
+- **纯矢量 XAML 图标**：不依赖 Win10+ 字体图标，在 Windows Vista / 7 上绝无方块乱码。
 
-## 本地构建
+## 构建
+
+在 Windows (Visual Studio 2022 / MSBuild) 上：
 
 ```powershell
-dotnet build editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj -c Release
+msbuild HavRate.Win7.Aero\HavRate.Win7.Aero.csproj /t:Restore /p:Configuration=Release /p:Platform=AnyCPU
+msbuild HavRate.Win7.Aero\HavRate.Win7.Aero.csproj /t:Build /p:Configuration=Release /p:Platform=AnyCPU
 ```

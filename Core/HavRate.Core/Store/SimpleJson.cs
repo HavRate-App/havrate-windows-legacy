@@ -30,7 +30,7 @@ namespace HavRate.Core.Store
         public static Dictionary<string, string> DeserializeStringDictionary(string json)
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (string.IsNullOrWhiteSpace(json)) return result;
+            if (HavRate.Core.Engine.Net35Compat.IsNullOrWhiteSpace(json)) return result;
 
             var parser = new Parser(json);
             parser.SkipWhitespace();
@@ -93,7 +93,7 @@ namespace HavRate.Core.Store
         public static List<HistoryEntry> DeserializeHistoryEntries(string json)
         {
             var list = new List<HistoryEntry>();
-            if (string.IsNullOrWhiteSpace(json)) return list;
+            if (HavRate.Core.Engine.Net35Compat.IsNullOrWhiteSpace(json)) return list;
 
             var parser = new Parser(json);
             parser.SkipWhitespace();
@@ -151,7 +151,7 @@ namespace HavRate.Core.Store
                     }
                 }
 
-                if (!string.IsNullOrWhiteSpace(remark))
+                if (!HavRate.Core.Engine.Net35Compat.IsNullOrWhiteSpace(remark))
                 {
                     list.Add(new HistoryEntry(id, timestampText, rmbFormatted, remark));
                 }

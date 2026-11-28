@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define HAVOC_MAX_LIMBS 64
+/* Base 10000 (4 decimal digits per limb): 144 limbs = 576 decimal digits, pure 32-bit math (zero uint64_t div / zero libgcc) */
+#define HAVOC_MAX_LIMBS 144
 #define HAVOC_MAX_SKINS 16
 #define HAVOC_MAX_HISTORY 100
 
@@ -47,7 +48,7 @@ typedef struct {
 } SkinCatalogItem;
 
 typedef struct {
-    uint32_t limbs[HAVOC_MAX_LIMBS]; /* base 10^9, little-endian */
+    uint32_t limbs[HAVOC_MAX_LIMBS]; /* base 10000, little-endian */
     int len;
 } BigUInt;
 

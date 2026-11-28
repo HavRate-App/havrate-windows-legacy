@@ -4,7 +4,7 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HavRate.Core", "..\..\Core\HavRate.Core\HavRate.Core.csproj", "{A1B2C3D4-2010-4000-8000-000000000001}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HavRate.Win7.Aero", "HavRate.Win7.Aero\HavRate.Win7.Aero.csproj", "{A1B2C3D4-2009-4000-8000-000000000001}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HavRate.Win7.Aero", "HavRate.Win7.Aero\HavRate.Win7.Aero.csproj", "{A1B2C3D4-2009-4000-8000-000000000001}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

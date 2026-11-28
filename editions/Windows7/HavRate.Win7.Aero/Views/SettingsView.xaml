@@ -193,7 +193,7 @@
                         <Grid Margin="0,0,0,7">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock Text="时代规范与技术栈" />
-                            <TextBlock Grid.Column="1" Text="Windows Vista / 7 · Windows Aero / WPF .NET 4.5.2" FontWeight="SemiBold" Foreground="#1B6EC2" />
+                            <TextBlock Grid.Column="1" Text="Windows Vista / 7 · Windows Aero / WPF .NET 3.5 (Win7 原生预装)" FontWeight="SemiBold" Foreground="#1B6EC2" />
                         </Grid>
 
                         <Grid Margin="0,0,0,10">

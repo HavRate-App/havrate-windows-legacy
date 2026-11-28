@@ -6,6 +6,7 @@ on:
     paths:
       - 'Core/**'
       - 'spec/**'
+      - 'scripts/**'
       - 'editions/Windows7/**'
       - 'editions/WindowsXP/**'
       - 'editions/Windows9x/**'
@@ -16,7 +17,7 @@ on:
 
 jobs:
   test-core:
-    name: Core Build (Multi-Era TFMs) & Tests
+    name: Core Build (Multi-Era TFMs incl. net35) & Tests
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -26,31 +27,40 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Build HavRate.Core (netstandard2.0 / net48 / net452 / net40)
+      - name: Build HavRate.Core (netstandard2.0 / net48 / net452 / net40 / net35)
         run: dotnet build Core/HavRate.Core/HavRate.Core.csproj -c Release
 
       - name: Run Core Parity Tests
         run: dotnet test Core/HavRate.Core.Tests/HavRate.Core.Tests.csproj -c Release --verbosity normal
 
   build-win7-aero:
-    name: Build Win7 Aero Portable (WPF .NET 4.5.2)
+    name: Build Win7 Aero Portable (WPF .NET 3.5 — Bare Win7 Native)
     needs: test-core
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET 8 SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
 
-      - name: Build Win7 Aero (Release)
-        run: dotnet build editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj -c Release -o dist/HavRate-Win7-Aero-Portable
+      - name: Restore Win7 Aero (.NET 3.5 Reference Assemblies + Core)
+        run: msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Restore /p:Configuration=Release /p:Platform=AnyCPU
 
-      - name: Strip PDB and Inspect Slim Package
+      - name: Build Win7 Aero (WPF .NET 3.5 Release)
+        run: msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Build /p:Configuration=Release /p:Platform=AnyCPU
+
+      - name: Package & Verify Bare-Win7 Dual-CLR Config
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force -Path "dist/HavRate-Win7-Aero-Portable" | Out-Null
+          Copy-Item -Path "editions/Windows7/HavRate.Win7.Aero/bin/Release/net35/*" -Destination "dist/HavRate-Win7-Aero-Portable" -Recurse -Force
           Get-ChildItem -Path "dist/HavRate-Win7-Aero-Portable" -Filter "*.pdb" -Recurse | Remove-Item -Force
+          Get-ChildItem -Path "dist/HavRate-Win7-Aero-Portable" -Filter "*.xml" -Recurse | Remove-Item -Force
+          foreach ($req in @("HavRate.Win7.Aero.exe", "HavRate.Win7.Aero.exe.config", "HavRate.Core.dll")) {
+            if (-not (Test-Path "dist/HavRate-Win7-Aero-Portable/$req")) {
+              throw "Missing required Win7 Aero output file: $req"
+            }
+          }
           Get-ChildItem -Path "dist/HavRate-Win7-Aero-Portable" | Format-Table Name, Length -AutoSize
 
       - name: Upload Win7 Aero Artifact
@@ -61,35 +71,7 @@ jobs:
           if-no-files-found: error
 
   build-winxp-luna:
-    name: Build WinXP Luna Portable (WinForms .NET 4.0)
-    needs: test-core
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup .NET 8 SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Build WinXP Luna (Release)
-        run: dotnet build editions/WindowsXP/HavRate.WinXP.Luna/HavRate.WinXP.Luna.csproj -c Release -o dist/HavRate-WinXP-Luna-Portable
-
-      - name: Strip PDB and Inspect Slim Package
-        shell: pwsh
-        run: |
-          Get-ChildItem -Path "dist/HavRate-WinXP-Luna-Portable" -Filter "*.pdb" -Recurse | Remove-Item -Force
-          Get-ChildItem -Path "dist/HavRate-WinXP-Luna-Portable" | Format-Table Name, Length -AutoSize
-
-      - name: Upload WinXP Luna Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: HavRate-WinXP-Luna-Portable
-          path: dist/HavRate-WinXP-Luna-Portable
-          if-no-files-found: error
-
-  build-win9x-classic:
-    name: Build Win9x Classic Single EXE (Pure C Win32, Zero Deps)
+    name: Build WinXP Luna Single EXE (Pure C Win32 + ComCtl32 v6, Zero .NET/CRT)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,21 +81,53 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 binutils-mingw-w64-i686 mingw-w64-i686-dev
 
-      - name: Run Pure C Core Parity Tests (13 vectors + 40 skins)
+      - name: Run Pure-32bit Zero-CRT Core Parity Tests
+        working-directory: editions/WindowsXP
+        run: make test
+
+      - name: Cross-Compile Bare-XP Luna Single EXE
+        working-directory: editions/WindowsXP
+        run: make
+
+      - name: Audit PE Header & Bare-WinXP RTM Import Whitelist
+        run: python3 scripts/verify_pe_compat.py --target winxp editions/WindowsXP/dist/HavRate-WinXP-Luna.exe
+
+      - name: Upload WinXP Luna Single EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-WinXP-Luna-SingleExe
+          path: editions/WindowsXP/dist/HavRate-WinXP-Luna.exe
+          if-no-files-found: error
+
+  build-win9x-classic:
+    name: Build Win95/98 (GBK) & Win2000 (Unicode) Classic Single EXEs (Zero CRT)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 (32-bit i686)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 binutils-mingw-w64-i686 mingw-w64-i686-dev
+
+      - name: Run Pure-32bit Zero-CRT Core Parity Tests
         working-directory: editions/Windows9x
         run: make test
 
-      - name: Cross-Compile Single-File Win9x Classic EXE
+      - name: Cross-Compile Dual Bare-Win95/98 (GBK) & Bare-Win2000 (Unicode) EXEs
         working-directory: editions/Windows9x
-        run: |
-          make
-          ls -lh dist/HavRate-Win9x-Classic.exe
-          echo "--- Linked Win32 DLLs (Zero External Runtimes) ---"
-          i686-w64-mingw32-objdump -p dist/HavRate-Win9x-Classic.exe | grep "DLL Name:"
+        run: make all
 
-      - name: Upload Win9x Classic Single EXE Artifact
+      - name: Audit PE Headers & Bare-OS Import Whitelists (Win95 RTM & Win2000)
+        run: |
+          python3 scripts/verify_pe_compat.py --target win95 editions/Windows9x/dist/HavRate-Win95-98-Classic-GBK.exe
+          python3 scripts/verify_pe_compat.py --target win2000 editions/Windows9x/dist/HavRate-Win2000-Classic-Unicode.exe
+
+      - name: Upload Win95/98 & Win2000 Classic Single EXEs
         uses: actions/upload-artifact@v4
         with:
           name: HavRate-Win9x-Classic-SingleExe
-          path: editions/Windows9x/dist/HavRate-Win9x-Classic.exe
+          path: |
+            editions/Windows9x/dist/HavRate-Win95-98-Classic-GBK.exe
+            editions/Windows9x/dist/HavRate-Win2000-Classic-Unicode.exe
           if-no-files-found: error

@@ -189,14 +189,14 @@ namespace HavRate.Core.Engine
 
             string redText = !hasRedSkin
                 ? "无"
-                : (selectedRedSkins.Count > 0 ? string.Join("/", selectedRedSkins) : "有");
+                : (selectedRedSkins.Count > 0 ? Net35Compat.Join("/", selectedRedSkins) : "有");
             parts.Add("红皮:" + redText);
 
             if (showSpecialGoldSkin && hasSpecialGoldSkin)
             {
                 string specialGoldText = selectedSpecialGoldSkins.Count == 0
                     ? "有"
-                    : string.Join("/", selectedSpecialGoldSkins);
+                    : Net35Compat.Join("/", selectedSpecialGoldSkins);
                 parts.Add("特殊金皮:" + specialGoldText);
             }
 
@@ -204,13 +204,13 @@ namespace HavRate.Core.Engine
             {
                 string goldText = selectedGoldSkins.Count == 0
                     ? "有"
-                    : string.Join("/", selectedGoldSkins);
+                    : Net35Compat.Join("/", selectedGoldSkins);
                 parts.Add("金皮:" + goldText);
             }
 
             string knifeText = !hasKnifeSkin
                 ? "无"
-                : (selectedKnifeSkins.Count > 0 ? string.Join("/", selectedKnifeSkins) : "有");
+                : (selectedKnifeSkins.Count > 0 ? Net35Compat.Join("/", selectedKnifeSkins) : "有");
             parts.Add("刀皮:" + knifeText);
 
             parts.Add("保险:" + safeSlots.ToString(CultureInfo.InvariantCulture) + "格");
@@ -261,7 +261,7 @@ namespace HavRate.Core.Engine
                 includeSpecialItemPriceInRemark);
             if (redAmmo != null) parts.Add(redAmmo);
 
-            return string.Join(" ", parts);
+            return Net35Compat.Join(" ", parts);
         }
 
         public static CalcState CalculateResult(
@@ -318,14 +318,14 @@ namespace HavRate.Core.Engine
                     "1:" + CleanString(rate),
                     rmbFormatted + "元"
                 };
-                if (!string.IsNullOrWhiteSpace(attributesSummary))
+                if (!Net35Compat.IsNullOrWhiteSpace(attributesSummary))
                 {
                     remarkParts.Add(attributesSummary.Trim());
                 }
 
                 return CalcState.Valid(
                     rmbFormatted,
-                    string.Join(remarkSeparator.GetSeparatorText(), remarkParts),
+                    Net35Compat.Join(remarkSeparator.GetSeparatorText(), remarkParts),
                     breakdownText);
             }
             catch

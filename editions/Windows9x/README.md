@@ -1,20 +1,21 @@
-# Era 4 · Windows 95 / 98 / 2000 — Windows Classic (Pure C Win32 API)
+# Era 4 · Windows 95 / 98 / 2000 Classic 版 (`editions/Windows9x`)
 
-本目录收录 **哈夫币折算器** 致敬 **Windows 95 / 98 / 2000 经典灰立体倒角界面（Windows Classic）** 的终极精简版 —— **纯 C99 + 原生 Win32 API 单文件可执行程序**！
+- **设计规范**：Microsoft Windows 95 / 98 / 2000 **Windows Classic**（1995–2001）
+- **原生技术栈**：**纯 C99 · 原生 Win32 API（32 位 `i486`）· `-nostdlib` 零 CRT**
+- **同源双单文件构建（零 `msvcrt.dll` · 零 `libgcc` · 零 `.NET` · 零 `unicows.dll`）**：
+  1. **`HavRate-Win95-98-Classic-GBK.exe`**：100% 纯 ANSI (`A`) Win32 API + 构建期转码 GBK (CP936) 字符串 + `CF_TEXT` 剪贴板 + PE `4.0`。专为 **1995 原版简体中文 Windows 95 RTM / Windows 98 / 98 SE / ME** 裸机打造！
+  2. **`HavRate-Win2000-Classic-Unicode.exe`**：100% 纯 Unicode (`W`) Win32 API + 纯 C 自研 UTF-8/UTF-16 转换（连 `CP_UTF8` 都不依赖）+ `CF_UNICODETEXT` 剪贴板 + PE `4.0`。专为 **Windows NT 4.0 / Windows 2000** 以及所有现代 Windows（任意语言区域设置）打造！
+- 两份单文件均仅链接 `KERNEL32.dll`、`USER32.dll`、`GDI32.dll`、`COMCTL32.dll`，经 CI `scripts/verify_pe_compat.py` 逐符号白名单强制审计。
 
-## 极致精简与时代还原
+## 时代视觉特征
 
-- **零外部运行库依赖**：不依赖 `.NET`、不依赖 `VC++ Redistributable`、不依赖 `msimg32.dll` 或 `shell32.dll` 扩展，仅链接系统最核心的 `kernel32` / `user32` / `gdi32` / `comctl32` / `msvcrt`，编译产物是**单个约 100 KB 的 `.exe`**！
-- **原汁原味 Windows Classic 3D 倒角视觉**：刻意不嵌入 `ComCtl32 v6` 现代主题清单，因此在 Windows 10 / 11 上也会自动以真实的经典灰立体 3D 倒角风格呈现，搭配 Windows 98 经典的 `#000080 → #1084D0` 深蓝渐变标题横幅、传统菜单栏、3D 属性选项卡（`SysTabControl32`）与凹陷状态栏。
-- **纯 C 高精度算术核心**：[`src/havoc_core.c`](src/havoc_core.c) 独立实现基于 `10^9` 进制大整数的 `ExactDecimal` 精确有理数引擎，与全平台黄金测试向量（`spec/calc_test_vectors.json`）及 40 款皮肤图鉴保持 100% 比特级一致。
-- **便携式 INI 配置**：配置与历史自动保存为程序同目录的 `havrate-win9x.ini`（只读目录自动回退 `%APPDATA%\HavRate\havrate-win9x.ini`）。
+- 原生系统灰 `COLOR_3DFACE` 与 3D 立体倒角（`ComCtl32 v5`），`Win98` 经典 `#000080 → #1084D0` 深蓝标题渐变横幅。
+- 传统顶部菜单栏（文件 / 查看 / 编辑 / 帮助）+ 经典 3D 属性页选项卡 + 底部凹陷状态栏 + 便携 `havrate-win9x.ini` 配置。
+- 完整 5 大页面、40 款皮肤弹窗筛选多选、纯 32 位万进制大整数零误差算术引擎。
 
-## 编译与测试
+## 构建与核心测试
 
 ```bash
-# 运行纯 C 核心一致性单元测试（macOS / Linux / Windows 均可）
-make test
-
-# 交叉编译 Windows 32 位经典单文件 .exe（需要 mingw-w64）
-make
+make test   # 本机运行 15 项纯 32 位零 CRT 黄金测试向量 + 40 款皮肤图鉴校验
+make all    # 交叉编译 GBK (Win95/98) 与 Unicode (Win2000) 双单文件 .exe
 ```
