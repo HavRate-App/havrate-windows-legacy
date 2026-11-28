@@ -82,7 +82,7 @@
                     x:Name="NavItemPinTop"
                     Content="画中画置顶"
                     SelectsOnInvoked="False"
-                    ToolTipService.ToolTip="Windows 10 紧凑置顶模式 (Ctrl+Shift+T)">
+                    ToolTipService.ToolTip="画中画置顶模式 (Ctrl+Shift+T)">
                     <muxc:NavigationViewItem.Icon>
                         <FontIcon x:Name="PinTopIcon" FontFamily="Segoe MDL2 Assets" Glyph="&#xE718;" />
                     </muxc:NavigationViewItem.Icon>
