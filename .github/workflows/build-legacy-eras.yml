@@ -43,15 +43,16 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Restore Win7 Aero (.NET 3.5 Reference Assemblies + Core)
+      - name: Restore Win7 Aero & Core
         run: msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Restore /p:Configuration=Release /p:Platform=AnyCPU
 
-      - name: Build Win7 Aero (WPF .NET 3.5 Release)
+      - name: Build Win7 Aero (WPF .NET 3.5 Release — System .NET 3.5 Dev Pack)
         shell: pwsh
         run: |
-          $refRoot = Join-Path $env:USERPROFILE ".nuget\packages\microsoft.netframework.referenceassemblies.net35\1.0.3\build"
-          Write-Host "Using Net35RefRoot: $refRoot (exists: $(Test-Path $refRoot))"
-          $out = & msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Build /p:Configuration=Release /p:Platform=AnyCPU "/p:Net35RefRoot=$refRoot" /nologo 2>&1
+          $v30 = "C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\v3.0\WindowsBase.dll"
+          $v35 = "C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\v3.5\System.Core.dll"
+          Write-Host "System v3.0 WindowsBase: $(Test-Path $v30), v3.5 System.Core: $(Test-Path $v35)"
+          $out = & msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Build /p:Configuration=Release /p:Platform=AnyCPU /nologo 2>&1
           $code = $LASTEXITCODE
           $out | ForEach-Object { Write-Host $_ }
           if ($code -ne 0) {

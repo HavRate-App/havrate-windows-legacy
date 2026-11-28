@@ -46,9 +46,6 @@
     <Reference Include="PresentationFramework.Aero" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="..\..\..\Core\HavRate.Core\HavRate.Core.csproj">
       <Project>{A1B2C3D4-2010-4000-8000-000000000001}</Project>
       <Name>HavRate.Core</Name>
@@ -143,18 +140,4 @@
     <None Include="app.manifest" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
-  <!-- Ensure WPF temporary compile projects (*_wpftmp.csproj) also locate .NET 3.5 reference assemblies -->
-  <PropertyGroup Condition="'$(BypassFrameworkInstallChecks)' != 'true'">
-    <Net35RefRoot Condition="'$(Net35RefRoot)' == '' And Exists('$(USERPROFILE)\.nuget\packages\microsoft.netframework.referenceassemblies.net35\1.0.3\build\.NETFramework\v3.5\mscorlib.dll')">$(USERPROFILE)\.nuget\packages\microsoft.netframework.referenceassemblies.net35\1.0.3\build</Net35RefRoot>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(BypassFrameworkInstallChecks)' != 'true' And '$(Net35RefRoot)' != ''">
-    <TargetFrameworkRootPath>$(Net35RefRoot)\</TargetFrameworkRootPath>
-    <EnableFrameworkPathOverride>false</EnableFrameworkPathOverride>
-    <NoStdLib>true</NoStdLib>
-    <BypassFrameworkInstallChecks>true</BypassFrameworkInstallChecks>
-    <NeedWpfTmpMscorlib>true</NeedWpfTmpMscorlib>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(NeedWpfTmpMscorlib)' == 'true'">
-    <Reference Include="mscorlib" />
-  </ItemGroup>
 </Project>
