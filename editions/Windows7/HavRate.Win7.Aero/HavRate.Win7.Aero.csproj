@@ -43,7 +43,6 @@
     <Reference Include="WindowsBase" />
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
-    <Reference Include="PresentationFramework.Aero" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\Core\HavRate.Core\HavRate.Core.csproj">

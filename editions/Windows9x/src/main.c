@@ -150,12 +150,14 @@ static HWND g_pages[5] = {NULL, NULL, NULL, NULL, NULL};
 static HFONT g_fontUi = NULL;
 static HFONT g_fontBold = NULL;
 static HFONT g_fontBigRmb = NULL;
-static HFONT g_fontBanner = NULL;
 static HBRUSH g_brFace = NULL;
+static HBRUSH g_brWindow = NULL;
 static int g_currentTab = 0;
 static int g_syncing = 0;
 static int g_topmost = 0;
 static TSTR g_iniPath[MAX_PATH] = {0};
+static char g_pureRmbCache[64] = {0};
+static char g_advRmbCache[64] = {0};
 
 /* Filtered history indices currently displayed in IDC_HIST_LIST */
 static int g_histMap[HAVOC_MAX_HISTORY];
@@ -194,14 +196,6 @@ static void tstr_to_str(const TSTR *t, char *out, int out_cap) {
     out[out_cap - 1] = '\0';
 #else
     crt_utf16_to_utf8((const uint16_t *)t, out, out_cap);
-#endif
-}
-
-static int tstr_len(const TSTR *t) {
-#ifdef HAVRATE_ANSI_GBK
-    return (int)crt_strlen(t);
-#else
-    return (int)crt_wcslen(t);
 #endif
 }
 
@@ -583,6 +577,26 @@ static void sync_all_ui(void) {
     sync_settings_ui();
 }
 
+static void update_toolbar_readout(void) {
+    if (!g_hwndMain) return;
+    char buf[96];
+    if (g_currentTab == 0) {
+        if (g_pureRmbCache[0]) crt_snprintf(buf, sizeof(buf), " 折算金额: ¥ %s", g_pureRmbCache);
+        else crt_snprintf(buf, sizeof(buf), " 折算金额: 等待输入");
+    } else if (g_currentTab == 1) {
+        if (g_advRmbCache[0]) crt_snprintf(buf, sizeof(buf), " 折算金额: ¥ %s", g_advRmbCache);
+        else crt_snprintf(buf, sizeof(buf), " 折算金额: 等待输入");
+    } else if (g_currentTab == 2) {
+        crt_snprintf(buf, sizeof(buf), " 历史记录: %d / %d 条", g_state.history_count, g_state.history_limit);
+    } else if (g_currentTab == 3) {
+        int active = (g_state.auto_detect_unit ? 1 : 0) + (g_state.show_special_gold ? 1 : 0) + (g_state.show_gold ? 1 : 0);
+        crt_snprintf(buf, sizeof(buf), " 实验室: 已启用 %d 项", active);
+    } else {
+        crt_snprintf(buf, sizeof(buf), " 偏好设置 · 本机离线");
+    }
+    set_ctrl_utf8(g_hwndMain, IDC_TB_READOUT, buf);
+}
+
 /* ==================== Tab Switching ==================== */
 
 static void select_tab(int idx) {
@@ -590,8 +604,14 @@ static void select_tab(int idx) {
     g_currentTab = idx;
     W_SendMessage(g_hwndTab, TCM_SETCURSEL, (WPARAM)idx, 0);
     for (int i = 0; i < 5; i++) {
-        if (g_pages[i]) ShowWindow(g_pages[i], (i == idx) ? SW_SHOW : SW_HIDE);
+        if (g_pages[i] && i != idx) ShowWindow(g_pages[i], SW_HIDE);
     }
+    if (g_pages[idx]) {
+        ShowWindow(g_pages[idx], SW_SHOW);
+        RedrawWindow(g_pages[idx], NULL, NULL,
+                     RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    }
+    update_toolbar_readout();
 }
 
 /* ==================== Modal 40-Skin Picker ==================== */
@@ -832,6 +852,7 @@ static void do_toggle_topmost(void) {
     g_topmost = !g_topmost;
     SetWindowPos(g_hwndMain, g_topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
     CheckMenuItem(GetMenu(g_hwndMain), IDM_FILE_TOPMOST, MF_BYCOMMAND | (g_topmost ? MF_CHECKED : MF_UNCHECKED));
+    set_ctrl_utf8(g_hwndMain, IDC_TB_TOPMOST, g_topmost ? "已置顶" : "窗口置顶");
     show_status(g_topmost ? "窗口已置顶" : "已取消窗口置顶", 1);
 }
 
@@ -879,25 +900,29 @@ static void sync_pure_ui(void) {
     if (res.status == CALC_VALID) {
         char money[140];
         crt_snprintf(money, sizeof(money), "¥ %s", res.rmb_formatted);
+        crt_snprintf(g_pureRmbCache, sizeof(g_pureRmbCache), "%s", res.rmb_formatted);
         set_ctrl_utf8(p, IDC_PURE_RMB, money);
         set_ctrl_utf8(p, IDC_PURE_STATUS, "折算完成，可一键复制金额或交易备注");
         set_ctrl_multiline_utf8(p, IDC_PURE_REMARK, res.remark);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), TRUE);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), TRUE);
     } else if (res.status == CALC_ERROR) {
-        set_ctrl_utf8(p, IDC_PURE_RMB, "输入有误");
+        g_pureRmbCache[0] = '\0';
+        set_ctrl_utf8(p, IDC_PURE_RMB, "¥ --");
         set_ctrl_utf8(p, IDC_PURE_STATUS, res.error_msg);
         set_ctrl_utf8(p, IDC_PURE_REMARK, "");
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), FALSE);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), FALSE);
     } else {
-        set_ctrl_utf8(p, IDC_PURE_RMB, "—");
+        g_pureRmbCache[0] = '\0';
+        set_ctrl_utf8(p, IDC_PURE_RMB, "¥ --");
         set_ctrl_utf8(p, IDC_PURE_STATUS, "请输入哈夫币数量与比例");
         set_ctrl_utf8(p, IDC_PURE_REMARK, "");
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), FALSE);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), FALSE);
     }
 
+    update_toolbar_readout();
     g_syncing = 0;
 }
 
@@ -1025,25 +1050,29 @@ static void sync_adv_ui(void) {
     if (res.status == CALC_VALID) {
         char money[140];
         crt_snprintf(money, sizeof(money), "¥ %s", res.rmb_formatted);
+        crt_snprintf(g_advRmbCache, sizeof(g_advRmbCache), "%s", res.rmb_formatted);
         set_ctrl_utf8(p, IDC_ADV_RMB, money);
         set_ctrl_utf8(p, IDC_ADV_BREAKDOWN, res.breakdown);
         set_ctrl_multiline_utf8(p, IDC_ADV_REMARK, res.remark);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), TRUE);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), TRUE);
     } else if (res.status == CALC_ERROR) {
-        set_ctrl_utf8(p, IDC_ADV_RMB, "输入有误");
+        g_advRmbCache[0] = '\0';
+        set_ctrl_utf8(p, IDC_ADV_RMB, "¥ --");
         set_ctrl_utf8(p, IDC_ADV_BREAKDOWN, res.error_msg);
         set_ctrl_utf8(p, IDC_ADV_REMARK, res.error_msg);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), FALSE);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), FALSE);
     } else {
-        set_ctrl_utf8(p, IDC_ADV_RMB, "—");
+        g_advRmbCache[0] = '\0';
+        set_ctrl_utf8(p, IDC_ADV_RMB, "¥ --");
         set_ctrl_utf8(p, IDC_ADV_BREAKDOWN, "");
         set_ctrl_utf8(p, IDC_ADV_REMARK, "填写哈夫币数量与比例后自动生成交易备注");
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), FALSE);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), FALSE);
     }
 
+    update_toolbar_readout();
     g_syncing = 0;
 }
 
@@ -1080,6 +1109,7 @@ static void sync_history_ui(void) {
     crt_snprintf(cnt, sizeof(cnt), "共 %d 条记录（上限 %d 条 · 双击复制备注）", g_state.history_count, g_state.history_limit);
     set_ctrl_utf8(p, IDC_HIST_COUNT, cnt);
     EnableWindow(GetDlgItem(p, IDC_HIST_CLEAR), g_state.history_count > 0 ? TRUE : FALSE);
+    update_toolbar_readout();
 }
 
 static void sync_lab_ui(void) {
@@ -1090,6 +1120,7 @@ static void sync_lab_ui(void) {
     CheckDlgButton(p, IDC_LAB_SPEC_GOLD, g_state.show_special_gold ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(p, IDC_LAB_GOLD, g_state.show_gold ? BST_CHECKED : BST_UNCHECKED);
     g_syncing = 0;
+    update_toolbar_readout();
 }
 
 static void sync_settings_ui(void) {
@@ -1142,6 +1173,13 @@ static void sync_settings_ui(void) {
 
 static LRESULT CALLBACK PageProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
+        case WM_ERASEBKGND: {
+            RECT rc;
+            GetClientRect(hwnd, &rc);
+            FillRect((HDC)wParam, &rc, g_brFace);
+            return 1;
+        }
+
         case WM_CTLCOLORSTATIC: {
             HDC hdc = (HDC)wParam;
             int id = GetDlgCtrlID((HWND)lParam);
@@ -1413,7 +1451,9 @@ static LRESULT CALLBACK PageProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 }
 
 static HWND create_page_container(int x, int y, int w, int h) {
-    return W_CreateWindowEx(0, PAGE_CLASS_NAME, T(""), WS_CHILD | WS_CLIPCHILDREN,
+    /* IMPORTANT: Do NOT set WS_CLIPCHILDREN on page containers so hollow BS_GROUPBOX
+       interiors always repaint cleanly on non-composited Win95/98/2000/XP desktops. */
+    return W_CreateWindowEx(0, PAGE_CLASS_NAME, T(""), WS_CHILD | WS_CLIPSIBLINGS,
                            x, y, w, h, g_hwndMain, NULL, g_hInst, NULL);
 }
 
@@ -1440,7 +1480,7 @@ static void build_pure_page(HWND p) {
     make_ctrl(p, "STATIC", "比例必须大于 0", 0, 0, 296, 136, 150, 18, IDC_PURE_RATE_ERR);
 
     make_ctrl(p, "BUTTON", "折算结果", BS_GROUPBOX, 0, 12, 188, 612, 234, 0);
-    HWND hRmb = make_ctrl(p, "STATIC", "—", 0, 0, 28, 212, 560, 42, IDC_PURE_RMB);
+    HWND hRmb = make_ctrl(p, "STATIC", "¥ --", 0, 0, 28, 212, 560, 42, IDC_PURE_RMB);
     set_font_recursive(hRmb, g_fontBigRmb);
     make_ctrl(p, "STATIC", "请输入哈夫币数量与比例", 0, 0, 28, 260, 560, 18, IDC_PURE_STATUS);
     make_ctrl(p, "STATIC", "结构化交易备注：", 0, 0, 28, 286, 140, 18, 0);
@@ -1535,7 +1575,7 @@ static void build_adv_page(HWND p) {
 
     /* Result Strip */
     make_ctrl(p, "BUTTON", "折算结果与交易备注", BS_GROUPBOX, 0, 10, 362, 614, 114, 0);
-    HWND hAdvRmb = make_ctrl(p, "STATIC", "—", 0, 0, 22, 380, 170, 28, IDC_ADV_RMB);
+    HWND hAdvRmb = make_ctrl(p, "STATIC", "¥ --", 0, 0, 22, 380, 170, 28, IDC_ADV_RMB);
     set_font_recursive(hAdvRmb, g_fontBold);
     make_ctrl(p, "STATIC", "", 0, 0, 198, 385, 412, 18, IDC_ADV_BREAKDOWN);
     make_ctrl(p, "EDIT", "", WS_TABSTOP | ES_MULTILINE | ES_READONLY | WS_VSCROLL, WS_EX_CLIENTEDGE, 22, 410, 466, 56, IDC_ADV_REMARK);
@@ -1630,63 +1670,39 @@ static void build_settings_page(HWND p) {
     make_ctrl(p, "STATIC", "天空属于哈夫克！", 0, 0, 24, 440, 586, 18, 0);
 }
 
-/* ==================== Main Window & Classic Win98 Banner Paint ==================== */
+/* ==================== Main Window & Classic UltraISO-Style Toolbar Chrome ==================== */
 
-static void draw_classic_banner(HDC hdc, int width) {
-    /* Iconic Windows 98 / 2000 active caption horizontal gradient (#000080 -> #1084D0) using pure GDI32! */
-    const int bannerH = 42;
-    const int steps = 64;
-    for (int i = 0; i < steps; i++) {
-        int x0 = (width * i) / steps;
-        int x1 = (width * (i + 1)) / steps;
-        int r = (16 * i) / steps;
-        int g = (132 * i) / steps;
-        int b = 128 + (80 * i) / steps;
-        HBRUSH br = CreateSolidBrush(RGB(r, g, b));
-        RECT slice = {x0, 0, x1, bannerH};
-        FillRect(hdc, &slice, br);
-        DeleteObject(br);
-    }
-
-    /* Classic 3D recessed divider line under banner */
+static void draw_classic_toolbar(HDC hdc, int width) {
+    /* Classic Windows 95 / 98 / 2000 3D Etched Toolbar Strip directly under the Menu Bar */
+    const int barH = 34;
     HPEN penDark = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_3DSHADOW));
     HPEN penLite = CreatePen(PS_SOLID, 1, GetSysColor(COLOR_3DHILIGHT));
     HPEN oldPen = (HPEN)SelectObject(hdc, penDark);
-    MoveToEx(hdc, 0, bannerH, NULL); LineTo(hdc, width, bannerH);
+
+    /* Top etched groove separating Menu Bar from Toolbar */
+    MoveToEx(hdc, 0, 0, NULL); LineTo(hdc, width, 0);
     SelectObject(hdc, penLite);
-    MoveToEx(hdc, 0, bannerH + 1, NULL); LineTo(hdc, width, bannerH + 1);
+    MoveToEx(hdc, 0, 1, NULL); LineTo(hdc, width, 1);
+
+    /* Left classic vertical rebar handle bar */
+    MoveToEx(hdc, 5, 6, NULL); LineTo(hdc, 5, barH - 6);
+    SelectObject(hdc, penDark);
+    MoveToEx(hdc, 6, 6, NULL); LineTo(hdc, 6, barH - 6);
+
+    /* Etched vertical separator between Copy/Reset group and Topmost/About group */
+    MoveToEx(hdc, 244, 6, NULL); LineTo(hdc, 244, barH - 6);
+    SelectObject(hdc, penLite);
+    MoveToEx(hdc, 245, 6, NULL); LineTo(hdc, 245, barH - 6);
+
+    /* Bottom etched groove separating Toolbar from Tab Control */
+    SelectObject(hdc, penDark);
+    MoveToEx(hdc, 0, barH - 2, NULL); LineTo(hdc, width, barH - 2);
+    SelectObject(hdc, penLite);
+    MoveToEx(hdc, 0, barH - 1, NULL); LineTo(hdc, width, barH - 1);
+
     SelectObject(hdc, oldPen);
     DeleteObject(penDark);
     DeleteObject(penLite);
-
-    /* Canonical undistorted white Havoc emblem (243 x 268, uniform scale 24/268) */
-    static const int p1[8][2]  = {{0,145},{76,69},{76,207},{99,184},{99,0},{145,46},{145,151},{76,220}};
-    static const int p2[10][2] = {{99,214},{168,146},{168,70},{243,145},{168,221},{168,159},{145,182},{145,244},{122,268},{99,245}};
-    POINT pts1[8], pts2[10];
-    for (int i = 0; i < 8; i++) {
-        pts1[i].x = 12 + (p1[i][0] * 24 + 134) / 268;
-        pts1[i].y = 9 + (p1[i][1] * 24 + 134) / 268;
-    }
-    for (int i = 0; i < 10; i++) {
-        pts2[i].x = 12 + (p2[i][0] * 24 + 134) / 268;
-        pts2[i].y = 9 + (p2[i][1] * 24 + 134) / 268;
-    }
-    HBRUSH brWhite = CreateSolidBrush(RGB(255, 255, 255));
-    HBRUSH oldBr = (HBRUSH)SelectObject(hdc, brWhite);
-    HPEN nullPen = (HPEN)GetStockObject(NULL_PEN);
-    SelectObject(hdc, nullPen);
-    Polygon(hdc, pts1, 8);
-    Polygon(hdc, pts2, 10);
-    SelectObject(hdc, oldBr);
-    DeleteObject(brWhite);
-
-    SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, RGB(255, 255, 255));
-    HFONT oldF = (HFONT)SelectObject(hdc, g_fontBanner);
-    TSTR wTitle[64];
-    str_to_tstr("哈夫币折算器", wTitle, 64);
-    W_TextOut(hdc, 42, 11, wTitle, tstr_len(wTitle));
-    SelectObject(hdc, oldF);
 }
 
 static HMENU create_main_menu(void) {
@@ -1725,20 +1741,31 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         case WM_CREATE: {
             g_hwndMain = hwnd;
             g_brFace = GetSysColorBrush(COLOR_3DFACE);
+            g_brWindow = GetSysColorBrush(COLOR_WINDOW);
             g_fontUi = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
 
             W_LOGFONT lf;
             W_GetObject(g_fontUi, sizeof(lf), &lf);
             lf.lfWeight = FW_BOLD;
             g_fontBold = W_CreateFontIndirect(&lf);
-            lf.lfHeight = -18;
-            g_fontBanner = W_CreateFontIndirect(&lf);
             lf.lfHeight = -32;
             g_fontBigRmb = W_CreateFontIndirect(&lf);
 
+            /* Compact UltraISO-Style Classic 3D Toolbar Strip directly below Menu Bar */
+            make_ctrl(hwnd, "BUTTON", "复制金额", WS_TABSTOP, 0, 12, 5, 72, 23, IDC_TB_COPY_AMT);
+            make_ctrl(hwnd, "BUTTON", "复制备注", WS_TABSTOP, 0, 88, 5, 72, 23, IDC_TB_COPY_RMK);
+            make_ctrl(hwnd, "BUTTON", "重置当前页", WS_TABSTOP, 0, 164, 5, 74, 23, IDC_TB_RESET);
+            make_ctrl(hwnd, "BUTTON", "窗口置顶", WS_TABSTOP, 0, 252, 5, 72, 23, IDC_TB_TOPMOST);
+            make_ctrl(hwnd, "BUTTON", "关于", WS_TABSTOP, 0, 328, 5, 48, 23, IDC_TB_ABOUT);
+
+            /* Classic Sunken 3D Live Readout Field on Right of Toolbar */
+            HWND hRead = make_ctrl(hwnd, "STATIC", " 折算金额: 等待输入", SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX,
+                                   WS_EX_STATICEDGE, 434, 6, 220, 21, IDC_TB_READOUT);
+            set_font_recursive(hRead, g_fontBold);
+
             /* Main Tab Control */
             g_hwndTab = W_CreateWindowEx(0, W_WC_TABCONTROL, T(""), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
-                                        8, 50, 646, 514, hwnd, (HMENU)(INT_PTR)IDC_MAIN_TAB, g_hInst, NULL);
+                                        8, 40, 646, 514, hwnd, (HMENU)(INT_PTR)IDC_MAIN_TAB, g_hInst, NULL);
             set_font_recursive(g_hwndTab, g_fontUi);
 
             static const char *tabTitles[5] = {"纯币折算", "进阶折算", "折算历史", "实验室", "设置"};
@@ -1753,7 +1780,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             }
 
             for (int i = 0; i < 5; i++) {
-                g_pages[i] = create_page_container(14, 78, 634, 480);
+                g_pages[i] = create_page_container(14, 68, 634, 480);
             }
             build_pure_page(g_pages[0]);
             build_adv_page(g_pages[1]);
@@ -1781,9 +1808,19 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             HDC hdc = BeginPaint(hwnd, &ps);
             RECT rc;
             GetClientRect(hwnd, &rc);
-            draw_classic_banner(hdc, rc.right - rc.left);
+            draw_classic_toolbar(hdc, rc.right - rc.left);
             EndPaint(hwnd, &ps);
             return 0;
+        }
+
+        case WM_CTLCOLORSTATIC: {
+            int id = GetDlgCtrlID((HWND)lParam);
+            if (id == IDC_TB_READOUT) {
+                SetBkColor((HDC)wParam, GetSysColor(COLOR_WINDOW));
+                SetTextColor((HDC)wParam, RGB(0, 0, 128));
+                return (LRESULT)g_brWindow;
+            }
+            break;
         }
 
         case WM_SIZE:
@@ -1807,7 +1844,9 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
 
         case WM_COMMAND:
             switch (LOWORD(wParam)) {
+                case IDC_TB_RESET:
                 case IDM_FILE_RESET: do_reset_current(); break;
+                case IDC_TB_TOPMOST:
                 case IDM_FILE_TOPMOST: do_toggle_topmost(); break;
                 case IDM_FILE_EXIT: W_PostMessage(hwnd, WM_CLOSE, 0, 0); break;
                 case IDM_VIEW_PURE: select_tab(0); break;
@@ -1815,21 +1854,23 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 case IDM_VIEW_HIST: select_tab(2); break;
                 case IDM_VIEW_LAB: select_tab(3); break;
                 case IDM_VIEW_SETTINGS: select_tab(4); break;
+                case IDC_TB_COPY_AMT:
                 case IDM_EDIT_COPY_AMOUNT:
                     if (g_currentTab == 0) do_pure_copy_amount();
                     else if (g_currentTab == 1) do_adv_copy_amount();
                     break;
+                case IDC_TB_COPY_RMK:
                 case IDM_EDIT_COPY_REMARK:
                     if (g_currentTab == 0) do_pure_copy_remark();
                     else if (g_currentTab == 1) do_adv_copy_remark();
                     break;
+                case IDC_TB_ABOUT:
                 case IDM_HELP_ABOUT: show_about_dialog(); break;
             }
             return 0;
 
         case WM_DESTROY:
             if (g_fontBold) DeleteObject(g_fontBold);
-            if (g_fontBanner) DeleteObject(g_fontBanner);
             if (g_fontBigRmb) DeleteObject(g_fontBigRmb);
             PostQuitMessage(0);
             return 0;
@@ -1874,8 +1915,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     wcSkin.lpszClassName = SKIN_CLASS_NAME;
     W_RegisterClass(&wcSkin);
 
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT rc = {0, 0, 662, 592};
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+    RECT rc = {0, 0, 662, 582};
     AdjustWindowRect(&rc, style, TRUE);
     int winW = rc.right - rc.left;
     int winH = rc.bottom - rc.top;

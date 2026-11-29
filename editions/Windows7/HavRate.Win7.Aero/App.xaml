@@ -7,10 +7,6 @@
 
     <Application.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/PresentationFramework.Aero;component/themes/Aero.NormalColor.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-
             <!-- Windows Vista / 7 Official Aero Palette -->
             <FontFamily x:Key="AeroUiFont">Segoe UI, Microsoft YaHei</FontFamily>
 

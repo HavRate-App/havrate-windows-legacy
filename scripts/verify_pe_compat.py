@@ -44,7 +44,7 @@ COMMON_USER32 = {
     "GetDlgItem", "GetMenu", "GetSysColor", "GetSysColorBrush", "GetSystemMetrics",
     "GetWindowRect", "InvalidateRect", "IsDlgButtonChecked", "IsWindow",
     "KillTimer", "OffsetRect", "OpenClipboard", "PostQuitMessage", "PtInRect",
-    "SetClipboardData", "SetCursor", "SetForegroundWindow", "SetTimer",
+    "RedrawWindow", "SetClipboardData", "SetCursor", "SetForegroundWindow", "SetTimer",
     "SetWindowPos", "ShowWindow", "TranslateMessage", "UpdateWindow",
 }
 ANSI_USER32 = {

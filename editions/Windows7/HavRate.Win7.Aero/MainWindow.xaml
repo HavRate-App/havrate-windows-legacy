@@ -16,12 +16,12 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="46" />
+            <RowDefinition Height="38" />
             <RowDefinition Height="*" />
             <RowDefinition Height="28" />
         </Grid.RowDefinitions>
 
-        <!-- Top Windows Vista / 7 Aero Glass Command Bar -->
+        <!-- Top Windows Vista / 7 Aero Explorer Command Bar -->
         <Border
             x:Name="AeroGlassHeaderBorder"
             Grid.Row="0"
@@ -31,7 +31,7 @@
             <Grid>
                 <!-- Subtle Aero Glass Top Specular Reflection -->
                 <Border
-                    Height="21"
+                    Height="18"
                     VerticalAlignment="Top"
                     IsHitTestVisible="False">
                     <Border.Background>
@@ -42,26 +42,45 @@
                     </Border.Background>
                 </Border>
 
-                <Grid Margin="14,0">
+                <Grid Margin="10,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <controls:HavocBrandLogo Width="22" Height="24" VerticalAlignment="Center" Margin="0,0,9,0" />
-                        <TextBlock
-                            Text="哈夫币折算器"
-                            FontSize="15"
-                            FontWeight="SemiBold"
-                            Foreground="#0F2C59"
-                            VerticalAlignment="Center" />
+                        <Button
+                            Style="{StaticResource AeroButtonStyle}"
+                            Content="复制金额"
+                            Padding="10,3"
+                            MinHeight="25"
+                            Margin="0,0,6,0"
+                            ToolTip="复制当前折算金额 (Ctrl+Shift+C)"
+                            Click="CmdCopyAmount_Click" />
+                        <Button
+                            Style="{StaticResource AeroButtonStyle}"
+                            Content="复制备注"
+                            Padding="10,3"
+                            MinHeight="25"
+                            Margin="0,0,6,0"
+                            ToolTip="复制当前交易备注 (Ctrl+Alt+C)"
+                            Click="CmdCopyRemark_Click" />
+                        <Border Width="1" Height="18" Background="#8FAEC9" Margin="2,0,8,0" />
+                        <Button
+                            Style="{StaticResource AeroButtonStyle}"
+                            Content="重置当前页"
+                            Padding="10,3"
+                            MinHeight="25"
+                            ToolTip="重置当前折算页 (Ctrl+Shift+R)"
+                            Click="CmdReset_Click" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <ToggleButton
                             x:Name="PinTopToggle"
                             Style="{StaticResource AeroToggleChipStyle}"
+                            Padding="10,3"
+                            MinHeight="25"
                             ToolTip="窗口置顶 (Ctrl+Shift+T)"
                             Click="PinTopToggle_Click">
                             <StackPanel Orientation="Horizontal">

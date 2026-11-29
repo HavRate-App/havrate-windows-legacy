@@ -75,6 +75,29 @@ jobs:
           }
           Get-ChildItem -Path "dist/HavRate-Win7-Aero-Portable" | Format-Table Name, Length -AutoSize
 
+      - name: Runtime Startup Smoke Test (Verify Zero Launch Crash)
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "dist/HavRate-Win7-Aero-Portable/HavRate.Win7.Aero.exe"
+          $errFile = Join-Path (Split-Path $exe) "smoke-error.txt"
+          if (Test-Path $errFile) { Remove-Item $errFile -Force }
+          $proc = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -PassThru
+          if (-not $proc.WaitForExit(15000)) {
+            $proc.Kill()
+            throw "HavRate.Win7.Aero.exe --smoke-test timed out after 15s"
+          }
+          if (Test-Path $errFile) {
+            $details = Get-Content $errFile -Raw
+            Write-Host "::error::Win7 Aero runtime smoke test failed: $details"
+            Remove-Item $errFile -Force
+            exit 1
+          }
+          if ($proc.ExitCode -ne 0) {
+            Write-Host "::error::HavRate.Win7.Aero.exe exited with code $($proc.ExitCode)"
+            exit $proc.ExitCode
+          }
+          Write-Host "PASS: HavRate.Win7.Aero.exe launched and loaded all 5 views with ExitCode=0!"
+
       - name: Upload Win7 Aero Artifact
         uses: actions/upload-artifact@v4
         with:

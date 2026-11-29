@@ -35,11 +35,11 @@
 #define CLR_LUNA_DANGER     RGB(196, 43, 28)    /* Validation error red */
 #define CLR_LUNA_GREEN      RGB(46, 125, 50)    /* Subtotal accent green */
 
-#define HEADER_H            54
+#define TOOLBAR_H           34
 #define SIDEBAR_W           188
 #define STATUS_H            24
 #define WIN_CLIENT_W        836
-#define WIN_CLIENT_H        588
+#define WIN_CLIENT_H        568
 
 typedef struct {
     char timestamp[32];
@@ -100,7 +100,6 @@ static HFONT g_fontUi = NULL;
 static HFONT g_fontBold = NULL;
 static HFONT g_fontUnderline = NULL;
 static HFONT g_fontTitle = NULL;
-static HFONT g_fontBanner = NULL;
 static HFONT g_fontBigRmb = NULL;
 
 static HBRUSH g_brCanvas = NULL;
@@ -111,6 +110,8 @@ static int g_hoverLink = -1;
 static int g_syncing = 0;
 static int g_topmost = 0;
 static WCHAR g_iniPath[MAX_PATH] = {0};
+static char g_pureRmbCache[64] = {0};
+static char g_advRmbCache[64] = {0};
 
 static TaskLink g_taskLinks[10];
 static int g_taskLinkCount = 0;
@@ -274,15 +275,14 @@ static void draw_luna_owner_button(const DRAWITEMSTRUCT *dis, int is_header_btn,
     int focused = (dis->itemState & ODS_FOCUS) ? 1 : 0;
 
     if (is_header_btn) {
-        COLORREF top = active_highlight ? RGB(255, 206, 84) : (pressed ? RGB(15, 72, 180) : RGB(78, 146, 250));
-        COLORREF bot = active_highlight ? RGB(230, 145, 16) : (pressed ? RGB(34, 96, 206) : RGB(24, 96, 212));
-        COLORREF border = active_highlight ? RGB(255, 240, 178) : RGB(144, 192, 255);
+        /* Compact Windows XP Luna Rebar / Toolbar Button */
+        COLORREF top = active_highlight ? RGB(255, 224, 130) : (pressed ? RGB(210, 222, 240) : RGB(255, 255, 252));
+        COLORREF bot = active_highlight ? RGB(246, 182, 54) : (pressed ? RGB(234, 240, 248) : RGB(226, 223, 208));
+        COLORREF border = active_highlight ? RGB(196, 128, 16) : (pressed ? CLR_LUNA_LINK : RGB(154, 164, 178));
         RECT inner = {rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1};
         fill_grad_v(hdc, &inner, top, bot);
         HPEN pen = CreatePen(PS_SOLID, 1, border);
         HPEN oldP = (HPEN)SelectObject(hdc, pen);
-        HBRUSH oldB = (HBRUSH)SelectObject(hdc, GetStockObject(NULL_PEN));
-        (void)oldB;
         MoveToEx(hdc, rc.left + 1, rc.top, NULL); LineTo(hdc, rc.right - 1, rc.top);
         MoveToEx(hdc, rc.left + 1, rc.bottom - 1, NULL); LineTo(hdc, rc.right - 1, rc.bottom - 1);
         MoveToEx(hdc, rc.left, rc.top + 1, NULL); LineTo(hdc, rc.left, rc.bottom - 1);
@@ -293,7 +293,7 @@ static void draw_luna_owner_button(const DRAWITEMSTRUCT *dis, int is_header_btn,
         WCHAR text[64];
         GetWindowTextW(dis->hwndItem, text, 64);
         SetBkMode(hdc, TRANSPARENT);
-        SetTextColor(hdc, active_highlight ? RGB(54, 30, 0) : RGB(255, 255, 255));
+        SetTextColor(hdc, active_highlight ? RGB(74, 40, 0) : CLR_LUNA_NAVY);
         HFONT oldF = (HFONT)SelectObject(hdc, active_highlight ? g_fontBold : g_fontUi);
         if (pressed) OffsetRect(&rc, 1, 1);
         DrawTextW(hdc, text, -1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
@@ -600,13 +600,39 @@ static void sync_all_ui(void) {
     sync_settings_ui();
 }
 
+static void update_toolbar_readout(void) {
+    if (!g_hwndMain) return;
+    char buf[96];
+    if (g_currentPage == 0) {
+        if (g_pureRmbCache[0]) crt_snprintf(buf, sizeof(buf), " 纯币折算：¥ %s", g_pureRmbCache);
+        else crt_snprintf(buf, sizeof(buf), " 纯币折算：等待输入");
+    } else if (g_currentPage == 1) {
+        if (g_advRmbCache[0]) crt_snprintf(buf, sizeof(buf), " 进阶折算：¥ %s", g_advRmbCache);
+        else crt_snprintf(buf, sizeof(buf), " 进阶折算：等待输入");
+    } else if (g_currentPage == 2) {
+        crt_snprintf(buf, sizeof(buf), " 历史记录：%d / %d 条", g_state.history_count, g_state.history_limit);
+    } else if (g_currentPage == 3) {
+        int active = (g_state.auto_detect_unit ? 1 : 0) + (g_state.show_special_gold ? 1 : 0) + (g_state.show_gold ? 1 : 0);
+        crt_snprintf(buf, sizeof(buf), " 实验室：已启用 %d 项", active);
+    } else {
+        crt_snprintf(buf, sizeof(buf), " 偏好设置 · 本机离线");
+    }
+    set_ctrl_text(g_hwndMain, IDC_TB_READOUT, buf);
+}
+
 static void select_page(int idx) {
     if (idx < 0 || idx > 4) return;
     g_currentPage = idx;
     for (int i = 0; i < 5; i++) {
-        if (g_pages[i]) ShowWindow(g_pages[i], (i == idx) ? SW_SHOW : SW_HIDE);
+        if (g_pages[i] && i != idx) ShowWindow(g_pages[i], SW_HIDE);
     }
-    RECT sideRc = {0, HEADER_H, SIDEBAR_W, WIN_CLIENT_H - STATUS_H};
+    if (g_pages[idx]) {
+        ShowWindow(g_pages[idx], SW_SHOW);
+        RedrawWindow(g_pages[idx], NULL, NULL,
+                     RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    }
+    update_toolbar_readout();
+    RECT sideRc = {0, TOOLBAR_H, SIDEBAR_W, WIN_CLIENT_H - STATUS_H};
     InvalidateRect(g_hwndMain, &sideRc, FALSE);
 }
 
@@ -839,6 +865,7 @@ static void do_reset_current(void) {
 static void do_toggle_topmost(void) {
     g_topmost = !g_topmost;
     SetWindowPos(g_hwndMain, g_topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    CheckMenuItem(GetMenu(g_hwndMain), IDM_FILE_TOPMOST, MF_BYCOMMAND | (g_topmost ? MF_CHECKED : MF_UNCHECKED));
     HWND hBtn = GetDlgItem(g_hwndMain, IDC_HDR_TOPMOST);
     if (hBtn) {
         WCHAR lbl[32];
@@ -890,18 +917,21 @@ static void sync_pure_ui(void) {
     if (res.status == CALC_VALID) {
         char money[160];
         crt_snprintf(money, sizeof(money), "¥ %s", res.rmb_formatted);
+        crt_snprintf(g_pureRmbCache, sizeof(g_pureRmbCache), "%s", res.rmb_formatted);
         set_ctrl_text(p, IDC_PURE_RMB, money);
         set_ctrl_text(p, IDC_PURE_STATUS, "折算完成 · 可一键复制金额或交易备注");
         set_ctrl_multiline(p, IDC_PURE_REMARK, res.remark);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), TRUE);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), TRUE);
     } else if (res.status == CALC_ERROR) {
+        g_pureRmbCache[0] = '\0';
         set_ctrl_text(p, IDC_PURE_RMB, "¥ --");
         set_ctrl_text(p, IDC_PURE_STATUS, res.error_msg);
         set_ctrl_text(p, IDC_PURE_REMARK, "");
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), FALSE);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), FALSE);
     } else {
+        g_pureRmbCache[0] = '\0';
         set_ctrl_text(p, IDC_PURE_RMB, "¥ --");
         set_ctrl_text(p, IDC_PURE_STATUS, "请输入哈夫币数量与折算比例");
         set_ctrl_text(p, IDC_PURE_REMARK, "");
@@ -910,6 +940,7 @@ static void sync_pure_ui(void) {
     }
     InvalidateRect(GetDlgItem(p, IDC_PURE_COPY_AMT), NULL, TRUE);
     InvalidateRect(GetDlgItem(p, IDC_PURE_COPY_RMK), NULL, TRUE);
+    update_toolbar_readout();
     g_syncing = 0;
 }
 
@@ -1037,18 +1068,21 @@ static void sync_adv_ui(void) {
     if (res.status == CALC_VALID) {
         char money[160];
         crt_snprintf(money, sizeof(money), "¥ %s", res.rmb_formatted);
+        crt_snprintf(g_advRmbCache, sizeof(g_advRmbCache), "%s", res.rmb_formatted);
         set_ctrl_text(p, IDC_ADV_RMB, money);
         set_ctrl_text(p, IDC_ADV_BREAKDOWN, res.breakdown[0] ? res.breakdown : "已同步全部账号属性");
         set_ctrl_multiline(p, IDC_ADV_REMARK, res.remark);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), TRUE);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), TRUE);
     } else if (res.status == CALC_ERROR) {
+        g_advRmbCache[0] = '\0';
         set_ctrl_text(p, IDC_ADV_RMB, "¥ --");
         set_ctrl_text(p, IDC_ADV_BREAKDOWN, res.error_msg);
         set_ctrl_text(p, IDC_ADV_REMARK, "");
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), FALSE);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), FALSE);
     } else {
+        g_advRmbCache[0] = '\0';
         set_ctrl_text(p, IDC_ADV_RMB, "¥ --");
         set_ctrl_text(p, IDC_ADV_BREAKDOWN, "请输入哈夫币数量与比例");
         set_ctrl_text(p, IDC_ADV_REMARK, "");
@@ -1057,6 +1091,7 @@ static void sync_adv_ui(void) {
     }
     InvalidateRect(GetDlgItem(p, IDC_ADV_COPY_RMK), NULL, TRUE);
     InvalidateRect(GetDlgItem(p, IDC_ADV_COPY_AMT), NULL, TRUE);
+    update_toolbar_readout();
     g_syncing = 0;
 }
 
@@ -1092,6 +1127,7 @@ static void sync_history_ui(void) {
     crt_snprintf(cnt, sizeof(cnt), "共 %d 条记录（上限 %d 条 · 双击复制备注）", g_state.history_count, g_state.history_limit);
     set_ctrl_text(p, IDC_HIST_COUNT, cnt);
     EnableWindow(GetDlgItem(p, IDC_HIST_CLEAR), g_state.history_count > 0 ? TRUE : FALSE);
+    update_toolbar_readout();
 }
 
 static void sync_lab_ui(void) {
@@ -1102,6 +1138,7 @@ static void sync_lab_ui(void) {
     CheckDlgButton(p, IDC_LAB_SPEC_GOLD, g_state.show_special_gold ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(p, IDC_LAB_GOLD, g_state.show_gold ? BST_CHECKED : BST_UNCHECKED);
     g_syncing = 0;
+    update_toolbar_readout();
 }
 
 static void sync_settings_ui(void) {
@@ -1155,14 +1192,14 @@ static void sync_settings_ui(void) {
 
 static LRESULT CALLBACK PageProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            HDC hdc = BeginPaint(hwnd, &ps);
+        case WM_ERASEBKGND: {
+            HDC hdc = (HDC)wParam;
             RECT rc;
             GetClientRect(hwnd, &rc);
             FillRect(hdc, &rc, g_brCanvas);
 
-            /* Crisp white Luna result highlight card on Pure & Advanced pages */
+            /* Crisp white Luna result highlight card painted in background erase
+               so child controls (including hollow ComCtl32 v6 BS_GROUPBOX) never ghost or clip */
             if (hwnd == g_pages[0]) {
                 RECT card = {14, 198, 620, 488};
                 HBRUSH oldB = (HBRUSH)SelectObject(hdc, g_brWhite);
@@ -1182,6 +1219,12 @@ static LRESULT CALLBACK PageProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 SelectObject(hdc, oldB);
                 DeleteObject(pen);
             }
+            return 1;
+        }
+
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            BeginPaint(hwnd, &ps);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -1491,8 +1534,11 @@ static LRESULT CALLBACK PageProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 /* ==================== Page Builders (648 x 510 workspace) ==================== */
 
 static HWND create_page(void) {
-    return CreateWindowExW(0, PAGE_CLASS_NAME, L"", WS_CHILD | WS_CLIPCHILDREN,
-                           SIDEBAR_W, HEADER_H, WIN_CLIENT_W - SIDEBAR_W, WIN_CLIENT_H - HEADER_H - STATUS_H,
+    /* IMPORTANT: Do NOT set WS_CLIPCHILDREN on page containers!
+       ComCtl32 v6 BS_GROUPBOX is hollow on Windows XP; WS_CLIPCHILDREN prevents
+       WM_ERASEBKGND from erasing the groupbox interior when switching pages. */
+    return CreateWindowExW(0, PAGE_CLASS_NAME, L"", WS_CHILD | WS_CLIPSIBLINGS,
+                           SIDEBAR_W, TOOLBAR_H, WIN_CLIENT_W - SIDEBAR_W, WIN_CLIENT_H - TOOLBAR_H - STATUS_H,
                            g_hwndMain, NULL, g_hInst, NULL);
 }
 
@@ -1723,18 +1769,18 @@ static void build_settings_page(HWND p) {
     make_ctrl(p, "STATIC", "天空属于哈夫克！", 0, 0, 28, 464, 578, 18, 0);
 }
 
-/* ==================== XP Royal Blue Header & Explorer Task Pane ==================== */
+/* ==================== XP Luna Toolbar & Explorer Task Pane ==================== */
 
 static void init_task_links(void) {
     g_taskLinkCount = 0;
 
-    /* Card 1: 导航任务 (y = 66..244) */
+    /* Card 1: 导航任务 (y = 46..218) */
     static const char *navLabels[5] = {"纯币折算", "进阶折算", "折算历史", "实验室", "设置"};
     static const int navCmds[5] = {IDM_VIEW_PURE, IDM_VIEW_ADV, IDM_VIEW_HIST, IDM_VIEW_LAB, IDM_VIEW_SETTINGS};
     for (int i = 0; i < 5; i++) {
         TaskLink *tl = &g_taskLinks[g_taskLinkCount++];
         tl->rc.left = 18;
-        tl->rc.top = 98 + i * 27;
+        tl->rc.top = 78 + i * 27;
         tl->rc.right = SIDEBAR_W - 18;
         tl->rc.bottom = tl->rc.top + 23;
         tl->cmd_id = navCmds[i];
@@ -1742,13 +1788,13 @@ static void init_task_links(void) {
         tl->label = navLabels[i];
     }
 
-    /* Card 2: 快捷操作 (y = 256..420) */
+    /* Card 2: 快捷操作 (y = 230..392) */
     static const char *actLabels[5] = {"复制折算金额", "复制交易备注", "重置当前页面", "切换窗口置顶", "关于本软件..."};
     static const int actCmds[5] = {IDM_EDIT_COPY_AMOUNT, IDM_EDIT_COPY_REMARK, IDM_FILE_RESET, IDM_FILE_TOPMOST, IDM_HELP_ABOUT};
     for (int i = 0; i < 5; i++) {
         TaskLink *tl = &g_taskLinks[g_taskLinkCount++];
         tl->rc.left = 18;
-        tl->rc.top = 288 + i * 25;
+        tl->rc.top = 262 + i * 25;
         tl->rc.right = SIDEBAR_W - 18;
         tl->rc.bottom = tl->rc.top + 21;
         tl->cmd_id = actCmds[i];
@@ -1788,67 +1834,53 @@ static void draw_xp_task_card(HDC hdc, int x, int y, int w, int h, const char *t
 }
 
 static void draw_xp_chrome(HDC hdc, int width, int height) {
-    /* 1. Top Royal Blue Luna Header Banner */
-    RECT hdrRc = {0, 0, width, HEADER_H - 2};
-    fill_grad_h(hdc, &hdrRc, RGB(0, 84, 227), RGB(87, 147, 248));
+    /* 1. Classic Windows XP Luna Rebar / Toolbar Strip directly under the Menu Bar */
+    RECT tbRc = {0, 0, width, TOOLBAR_H - 1};
+    fill_grad_v(hdc, &tbRc, RGB(250, 249, 244), RGB(230, 227, 212));
 
-    /* Top glossy highlight line */
-    HBRUSH brHi = CreateSolidBrush(RGB(130, 182, 255));
-    RECT hiRc = {0, 0, width, 1};
-    FillRect(hdc, &hiRc, brHi);
-    DeleteObject(brHi);
+    HPEN penHi = CreatePen(PS_SOLID, 1, RGB(255, 255, 255));
+    HPEN penSh = CreatePen(PS_SOLID, 1, RGB(172, 168, 153));
+    HPEN oldP = (HPEN)SelectObject(hdc, penHi);
+    MoveToEx(hdc, 0, 0, NULL); LineTo(hdc, width, 0);
+    SelectObject(hdc, penSh);
+    MoveToEx(hdc, 0, TOOLBAR_H - 1, NULL); LineTo(hdc, width, TOOLBAR_H - 1);
 
-    /* Iconic Luna Warm Orange accent underline */
-    HBRUSH brOrg = CreateSolidBrush(CLR_LUNA_ORANGE);
-    RECT orgRc = {0, HEADER_H - 2, width, HEADER_H};
-    FillRect(hdc, &orgRc, brOrg);
-    DeleteObject(brOrg);
-
-    /* Canonical undistorted white Havoc emblem (243 x 268, uniform scale 28/268) */
-    static const int p1[8][2]  = {{0,145},{76,69},{76,207},{99,184},{99,0},{145,46},{145,151},{76,220}};
-    static const int p2[10][2] = {{99,214},{168,146},{168,70},{243,145},{168,221},{168,159},{145,182},{145,244},{122,268},{99,245}};
-    POINT pts1[8], pts2[10];
-    for (int i = 0; i < 8; i++) {
-        pts1[i].x = 14 + (p1[i][0] * 28 + 134) / 268;
-        pts1[i].y = 11 + (p1[i][1] * 28 + 134) / 268;
+    /* Subtle rebar drag gripper dots on left edge + etched vertical separator between groups */
+    for (int gy = 7; gy <= 25; gy += 4) {
+        RECT dotS = {5, gy, 7, gy + 2};
+        RECT dotH = {6, gy + 1, 8, gy + 3};
+        HBRUSH bS = CreateSolidBrush(RGB(160, 158, 145));
+        FillRect(hdc, &dotH, g_brWhite);
+        FillRect(hdc, &dotS, bS);
+        DeleteObject(bS);
     }
-    for (int i = 0; i < 10; i++) {
-        pts2[i].x = 14 + (p2[i][0] * 28 + 134) / 268;
-        pts2[i].y = 11 + (p2[i][1] * 28 + 134) / 268;
-    }
-    HBRUSH oldB = (HBRUSH)SelectObject(hdc, g_brWhite);
-    HPEN oldP = (HPEN)SelectObject(hdc, GetStockObject(NULL_PEN));
-    Polygon(hdc, pts1, 8);
-    Polygon(hdc, pts2, 10);
+    MoveToEx(hdc, 267, 6, NULL); LineTo(hdc, 267, TOOLBAR_H - 6);
+    SelectObject(hdc, penHi);
+    MoveToEx(hdc, 268, 6, NULL); LineTo(hdc, 268, TOOLBAR_H - 6);
+
     SelectObject(hdc, oldP);
-    SelectObject(hdc, oldB);
-
-    SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, RGB(255, 255, 255));
-    HFONT oldF = (HFONT)SelectObject(hdc, g_fontBanner);
-    WCHAR wTitle[64];
-    u8_to_w("哈夫币折算器", wTitle, 64);
-    TextOutW(hdc, 48, 13, wTitle, (int)crt_wcslen(wTitle));
-    SelectObject(hdc, oldF);
+    DeleteObject(penHi);
+    DeleteObject(penSh);
 
     /* 2. Iconic Windows XP Explorer Left Blue Gradient Task Pane (#7BA2E7 -> #6375D6) */
-    RECT sideRc = {0, HEADER_H, SIDEBAR_W, height - STATUS_H};
+    RECT sideRc = {0, TOOLBAR_H, SIDEBAR_W, height - STATUS_H};
     fill_grad_v(hdc, &sideRc, RGB(123, 162, 231), RGB(99, 117, 214));
 
     /* Subtle divider line between Task Pane and Luna Beige workspace */
     HPEN penDiv = CreatePen(PS_SOLID, 1, RGB(78, 102, 180));
     oldP = (HPEN)SelectObject(hdc, penDiv);
-    MoveToEx(hdc, SIDEBAR_W - 1, HEADER_H, NULL);
+    MoveToEx(hdc, SIDEBAR_W - 1, TOOLBAR_H, NULL);
     LineTo(hdc, SIDEBAR_W - 1, height - STATUS_H);
     SelectObject(hdc, oldP);
     DeleteObject(penDiv);
 
     /* Task Cards */
-    draw_xp_task_card(hdc, 11, 66, SIDEBAR_W - 22, 174, "折算与导航");
-    draw_xp_task_card(hdc, 11, 254, SIDEBAR_W - 22, 164, "快捷操作");
-    draw_xp_task_card(hdc, 11, 432, SIDEBAR_W - 22, 118, "应用信息");
+    draw_xp_task_card(hdc, 11, 46, SIDEBAR_W - 22, 174, "折算与导航");
+    draw_xp_task_card(hdc, 11, 232, SIDEBAR_W - 22, 162, "快捷操作");
+    draw_xp_task_card(hdc, 11, 406, SIDEBAR_W - 22, 118, "应用信息");
 
     /* Draw clickable task links inside Card 1 & Card 2 */
+    HFONT oldF;
     for (int i = 0; i < g_taskLinkCount; i++) {
         const TaskLink *tl = &g_taskLinks[i];
         int active = (tl->page_idx >= 0 && tl->page_idx == g_currentPage);
@@ -1889,10 +1921,41 @@ static void draw_xp_chrome(HDC hdc, int width, int height) {
         u8_to_w(plaque[i], wp, 64);
         SetTextColor(hdc, (i == 0) ? CLR_LUNA_NAVY : ((i == 3) ? CLR_LUNA_LINK : CLR_LUNA_TEXT));
         oldF = (HFONT)SelectObject(hdc, (i == 0) ? g_fontBold : g_fontUi);
-        RECT pr = {21, 464 + i * 20, SIDEBAR_W - 18, 484 + i * 20};
+        RECT pr = {21, 438 + i * 20, SIDEBAR_W - 18, 458 + i * 20};
         DrawTextW(hdc, wp, -1, &pr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         SelectObject(hdc, oldF);
     }
+}
+
+static HMENU create_main_menu(void) {
+    HMENU hBar = CreateMenu();
+    HMENU hFile = CreatePopupMenu();
+    HMENU hView = CreatePopupMenu();
+    HMENU hEdit = CreatePopupMenu();
+    HMENU hHelp = CreatePopupMenu();
+
+    WCHAR w[64];
+    u8_to_w("重置当前页(&R)\tCtrl+Shift+R", w, 64); AppendMenuW(hFile, MF_STRING, IDM_FILE_RESET, w);
+    u8_to_w("窗口置顶(&T)\tCtrl+Shift+T", w, 64); AppendMenuW(hFile, MF_STRING, IDM_FILE_TOPMOST, w);
+    AppendMenuW(hFile, MF_SEPARATOR, 0, NULL);
+    u8_to_w("退出(&X)", w, 64); AppendMenuW(hFile, MF_STRING, IDM_FILE_EXIT, w);
+
+    u8_to_w("纯币折算\tCtrl+1", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_PURE, w);
+    u8_to_w("进阶折算\tCtrl+2", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_ADV, w);
+    u8_to_w("折算历史\tCtrl+3", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_HIST, w);
+    u8_to_w("实验室\tCtrl+4", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_LAB, w);
+    u8_to_w("设置\tCtrl+5", w, 64); AppendMenuW(hView, MF_STRING, IDM_VIEW_SETTINGS, w);
+
+    u8_to_w("复制金额\tCtrl+Shift+C", w, 64); AppendMenuW(hEdit, MF_STRING, IDM_EDIT_COPY_AMOUNT, w);
+    u8_to_w("复制备注\tCtrl+Alt+C", w, 64); AppendMenuW(hEdit, MF_STRING, IDM_EDIT_COPY_REMARK, w);
+
+    u8_to_w("关于哈夫币折算器(&A)...", w, 64); AppendMenuW(hHelp, MF_STRING, IDM_HELP_ABOUT, w);
+
+    u8_to_w("文件(&F)", w, 64); AppendMenuW(hBar, MF_POPUP, (UINT_PTR)hFile, w);
+    u8_to_w("查看(&V)", w, 64); AppendMenuW(hBar, MF_POPUP, (UINT_PTR)hView, w);
+    u8_to_w("编辑(&E)", w, 64); AppendMenuW(hBar, MF_POPUP, (UINT_PTR)hEdit, w);
+    u8_to_w("帮助(&H)", w, 64); AppendMenuW(hBar, MF_POPUP, (UINT_PTR)hHelp, w);
+    return hBar;
 }
 
 static int hit_test_task_link(int x, int y) {
@@ -1927,17 +1990,22 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             lf.lfHeight = -15;
             g_fontTitle = CreateFontIndirectW(&lf);
 
-            lf.lfHeight = -19;
-            g_fontBanner = CreateFontIndirectW(&lf);
-
             lf.lfHeight = -32;
             g_fontBigRmb = CreateFontIndirectW(&lf);
 
             init_task_links();
 
-            /* Glossy Luna Header Pill Buttons */
-            make_ctrl(hwnd, "BUTTON", "窗口置顶", WS_TABSTOP | BS_OWNERDRAW, 0, WIN_CLIENT_W - 196, 13, 86, 26, IDC_HDR_TOPMOST);
-            make_ctrl(hwnd, "BUTTON", "重置当前页", WS_TABSTOP | BS_OWNERDRAW, 0, WIN_CLIENT_W - 102, 13, 88, 26, IDC_HDR_RESET);
+            /* Compact Windows XP Luna Rebar Toolbar Buttons (no duplicate app title!) */
+            make_ctrl(hwnd, "BUTTON", "复制金额", WS_TABSTOP | BS_OWNERDRAW, 0, 14, 4, 76, 25, IDC_TB_COPY_AMT);
+            make_ctrl(hwnd, "BUTTON", "复制备注", WS_TABSTOP | BS_OWNERDRAW, 0, 95, 4, 76, 25, IDC_TB_COPY_RMK);
+            make_ctrl(hwnd, "BUTTON", "重置当前页", WS_TABSTOP | BS_OWNERDRAW, 0, 176, 4, 84, 25, IDC_HDR_RESET);
+            make_ctrl(hwnd, "BUTTON", "窗口置顶", WS_TABSTOP | BS_OWNERDRAW, 0, 275, 4, 76, 25, IDC_HDR_TOPMOST);
+            make_ctrl(hwnd, "BUTTON", "关于", WS_TABSTOP | BS_OWNERDRAW, 0, 356, 4, 54, 25, IDC_TB_ABOUT);
+
+            /* UltraISO-style Sunken Live Readout Field on Right of Toolbar */
+            HWND hRead = make_ctrl(hwnd, "STATIC", " 纯币折算：等待输入", SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX,
+                                   WS_EX_STATICEDGE, WIN_CLIENT_W - 232, 5, 222, 23, IDC_TB_READOUT);
+            set_font(hRead, g_fontBold);
 
             for (int i = 0; i < 5; i++) {
                 g_pages[i] = create_page();
@@ -1963,6 +2031,9 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             return 0;
         }
 
+        case WM_ERASEBKGND:
+            return 1;
+
         case WM_PAINT: {
             PAINTSTRUCT ps;
             HDC hdc = BeginPaint(hwnd, &ps);
@@ -1973,6 +2044,16 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             return 0;
         }
 
+        case WM_CTLCOLORSTATIC: {
+            int id = GetDlgCtrlID((HWND)lParam);
+            if (id == IDC_TB_READOUT) {
+                SetBkColor((HDC)wParam, CLR_LUNA_WHITE);
+                SetTextColor((HDC)wParam, CLR_LUNA_NAVY);
+                return (LRESULT)g_brWhite;
+            }
+            break;
+        }
+
         case WM_DRAWITEM: {
             const DRAWITEMSTRUCT *dis = (const DRAWITEMSTRUCT *)lParam;
             if (!dis) break;
@@ -1980,7 +2061,8 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 draw_luna_owner_button(dis, 1, g_topmost);
                 return TRUE;
             }
-            if (dis->CtlID == IDC_HDR_RESET) {
+            if (dis->CtlID == IDC_HDR_RESET || dis->CtlID == IDC_TB_COPY_AMT ||
+                dis->CtlID == IDC_TB_COPY_RMK || dis->CtlID == IDC_TB_ABOUT) {
                 draw_luna_owner_button(dis, 1, 0);
                 return TRUE;
             }
@@ -1993,7 +2075,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             int hit = hit_test_task_link(x, y);
             if (hit != g_hoverLink) {
                 g_hoverLink = hit;
-                RECT sideRc = {0, HEADER_H, SIDEBAR_W, WIN_CLIENT_H - STATUS_H};
+                RECT sideRc = {0, TOOLBAR_H, SIDEBAR_W, WIN_CLIENT_H - STATUS_H};
                 InvalidateRect(hwnd, &sideRc, FALSE);
             }
             return 0;
@@ -2040,14 +2122,17 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 case IDM_VIEW_HIST: select_page(2); break;
                 case IDM_VIEW_LAB: select_page(3); break;
                 case IDM_VIEW_SETTINGS: select_page(4); break;
+                case IDC_TB_COPY_AMT:
                 case IDM_EDIT_COPY_AMOUNT:
                     if (g_currentPage == 0) do_pure_copy_amount();
                     else if (g_currentPage == 1) do_adv_copy_amount();
                     break;
+                case IDC_TB_COPY_RMK:
                 case IDM_EDIT_COPY_REMARK:
                     if (g_currentPage == 0) do_pure_copy_remark();
                     else if (g_currentPage == 1) do_adv_copy_remark();
                     break;
+                case IDC_TB_ABOUT:
                 case IDM_HELP_ABOUT: show_about_dialog(); break;
             }
             return 0;
@@ -2058,7 +2143,6 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             if (g_fontBold) DeleteObject(g_fontBold);
             if (g_fontUnderline) DeleteObject(g_fontUnderline);
             if (g_fontTitle) DeleteObject(g_fontTitle);
-            if (g_fontBanner) DeleteObject(g_fontBanner);
             if (g_fontBigRmb) DeleteObject(g_fontBigRmb);
             PostQuitMessage(0);
             return 0;
@@ -2107,9 +2191,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     wcSkin.lpszClassName = SKIN_CLASS_NAME;
     RegisterClassW(&wcSkin);
 
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     RECT rc = {0, 0, WIN_CLIENT_W, WIN_CLIENT_H};
-    AdjustWindowRect(&rc, style, FALSE);
+    AdjustWindowRect(&rc, style, TRUE);
     int winW = rc.right - rc.left;
     int winH = rc.bottom - rc.top;
     int scrW = GetSystemMetrics(SM_CXSCREEN);
@@ -2120,7 +2204,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
     HWND hwnd = CreateWindowExW(0, APP_CLASS_NAME, wTitle, style,
                                 (scrW - winW) / 2, (scrH - winH) / 2, winW, winH,
-                                NULL, NULL, hInstance, NULL);
+                                NULL, create_main_menu(), hInstance, NULL);
     if (!hwnd) return 1;
 
     ShowWindow(hwnd, nCmdShow);

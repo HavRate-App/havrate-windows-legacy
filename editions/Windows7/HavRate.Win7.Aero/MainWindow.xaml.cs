@@ -44,7 +44,7 @@ namespace HavRate.Win7.Aero
 
         private void OnSourceInitialized(object sender, EventArgs e)
         {
-            if (AeroGlassHelper.TryExtendTopAeroGlass(this, 46))
+            if (AeroGlassHelper.TryExtendTopAeroGlass(this, 38))
             {
                 AeroGlassHeaderBorder.Background = Brushes.Transparent;
             }
@@ -190,6 +190,24 @@ namespace HavRate.Win7.Aero
                 else if (ReferenceEquals(PageHost.Content, _advancedView)) _advancedView.CopyRemark();
                 e.Handled = true;
             }
+        }
+
+        private void CmdCopyAmount_Click(object sender, RoutedEventArgs e)
+        {
+            if (ReferenceEquals(PageHost.Content, _pureView)) _pureView.CopyPrimary();
+            else if (ReferenceEquals(PageHost.Content, _advancedView)) _advancedView.CopyAmount();
+        }
+
+        private void CmdCopyRemark_Click(object sender, RoutedEventArgs e)
+        {
+            if (ReferenceEquals(PageHost.Content, _pureView)) _pureView.CopyRemark();
+            else if (ReferenceEquals(PageHost.Content, _advancedView)) _advancedView.CopyRemark();
+        }
+
+        private void CmdReset_Click(object sender, RoutedEventArgs e)
+        {
+            if (ReferenceEquals(PageHost.Content, _pureView)) _pureView.ResetCurrent();
+            else if (ReferenceEquals(PageHost.Content, _advancedView)) _advancedView.ResetCurrent();
         }
 
         private void PinTopToggle_Click(object sender, RoutedEventArgs e) { TogglePinTop(); }

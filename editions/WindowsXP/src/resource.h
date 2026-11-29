@@ -23,6 +23,10 @@
 #define IDC_STATUS_BAR          2002
 #define IDC_HDR_TOPMOST         2003
 #define IDC_HDR_RESET           2004
+#define IDC_TB_COPY_AMT         2005
+#define IDC_TB_COPY_RMK         2006
+#define IDC_TB_ABOUT            2007
+#define IDC_TB_READOUT          2008
 
 /* Page 0: Pure Convert */
 #define IDC_PURE_COIN           2101
