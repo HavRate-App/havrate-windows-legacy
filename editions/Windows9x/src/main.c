@@ -151,13 +151,10 @@ static HFONT g_fontUi = NULL;
 static HFONT g_fontBold = NULL;
 static HFONT g_fontBigRmb = NULL;
 static HBRUSH g_brFace = NULL;
-static HBRUSH g_brWindow = NULL;
 static int g_currentTab = 0;
 static int g_syncing = 0;
 static int g_topmost = 0;
 static TSTR g_iniPath[MAX_PATH] = {0};
-static char g_pureRmbCache[64] = {0};
-static char g_advRmbCache[64] = {0};
 
 /* Filtered history indices currently displayed in IDC_HIST_LIST */
 static int g_histMap[HAVOC_MAX_HISTORY];
@@ -577,26 +574,6 @@ static void sync_all_ui(void) {
     sync_settings_ui();
 }
 
-static void update_toolbar_readout(void) {
-    if (!g_hwndMain) return;
-    char buf[96];
-    if (g_currentTab == 0) {
-        if (g_pureRmbCache[0]) crt_snprintf(buf, sizeof(buf), " 折算金额: ¥ %s", g_pureRmbCache);
-        else crt_snprintf(buf, sizeof(buf), " 折算金额: 等待输入");
-    } else if (g_currentTab == 1) {
-        if (g_advRmbCache[0]) crt_snprintf(buf, sizeof(buf), " 折算金额: ¥ %s", g_advRmbCache);
-        else crt_snprintf(buf, sizeof(buf), " 折算金额: 等待输入");
-    } else if (g_currentTab == 2) {
-        crt_snprintf(buf, sizeof(buf), " 历史记录: %d / %d 条", g_state.history_count, g_state.history_limit);
-    } else if (g_currentTab == 3) {
-        int active = (g_state.auto_detect_unit ? 1 : 0) + (g_state.show_special_gold ? 1 : 0) + (g_state.show_gold ? 1 : 0);
-        crt_snprintf(buf, sizeof(buf), " 实验室: 已启用 %d 项", active);
-    } else {
-        crt_snprintf(buf, sizeof(buf), " 偏好设置 · 本机离线");
-    }
-    set_ctrl_utf8(g_hwndMain, IDC_TB_READOUT, buf);
-}
-
 /* ==================== Tab Switching ==================== */
 
 static void select_tab(int idx) {
@@ -607,11 +584,11 @@ static void select_tab(int idx) {
         if (g_pages[i] && i != idx) ShowWindow(g_pages[i], SW_HIDE);
     }
     if (g_pages[idx]) {
-        ShowWindow(g_pages[idx], SW_SHOW);
+        /* Place active page ABOVE g_hwndTab in Z-order so WS_CLIPSIBLINGS never clips it behind the tab control */
+        SetWindowPos(g_pages[idx], HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         RedrawWindow(g_pages[idx], NULL, NULL,
                      RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
     }
-    update_toolbar_readout();
 }
 
 /* ==================== Modal 40-Skin Picker ==================== */
@@ -900,21 +877,18 @@ static void sync_pure_ui(void) {
     if (res.status == CALC_VALID) {
         char money[140];
         crt_snprintf(money, sizeof(money), "¥ %s", res.rmb_formatted);
-        crt_snprintf(g_pureRmbCache, sizeof(g_pureRmbCache), "%s", res.rmb_formatted);
         set_ctrl_utf8(p, IDC_PURE_RMB, money);
         set_ctrl_utf8(p, IDC_PURE_STATUS, "折算完成，可一键复制金额或交易备注");
         set_ctrl_multiline_utf8(p, IDC_PURE_REMARK, res.remark);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), TRUE);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), TRUE);
     } else if (res.status == CALC_ERROR) {
-        g_pureRmbCache[0] = '\0';
         set_ctrl_utf8(p, IDC_PURE_RMB, "¥ --");
         set_ctrl_utf8(p, IDC_PURE_STATUS, res.error_msg);
         set_ctrl_utf8(p, IDC_PURE_REMARK, "");
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_AMT), FALSE);
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), FALSE);
     } else {
-        g_pureRmbCache[0] = '\0';
         set_ctrl_utf8(p, IDC_PURE_RMB, "¥ --");
         set_ctrl_utf8(p, IDC_PURE_STATUS, "请输入哈夫币数量与比例");
         set_ctrl_utf8(p, IDC_PURE_REMARK, "");
@@ -922,7 +896,6 @@ static void sync_pure_ui(void) {
         EnableWindow(GetDlgItem(p, IDC_PURE_COPY_RMK), FALSE);
     }
 
-    update_toolbar_readout();
     g_syncing = 0;
 }
 
@@ -1050,21 +1023,18 @@ static void sync_adv_ui(void) {
     if (res.status == CALC_VALID) {
         char money[140];
         crt_snprintf(money, sizeof(money), "¥ %s", res.rmb_formatted);
-        crt_snprintf(g_advRmbCache, sizeof(g_advRmbCache), "%s", res.rmb_formatted);
         set_ctrl_utf8(p, IDC_ADV_RMB, money);
         set_ctrl_utf8(p, IDC_ADV_BREAKDOWN, res.breakdown);
         set_ctrl_multiline_utf8(p, IDC_ADV_REMARK, res.remark);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), TRUE);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), TRUE);
     } else if (res.status == CALC_ERROR) {
-        g_advRmbCache[0] = '\0';
         set_ctrl_utf8(p, IDC_ADV_RMB, "¥ --");
         set_ctrl_utf8(p, IDC_ADV_BREAKDOWN, res.error_msg);
         set_ctrl_utf8(p, IDC_ADV_REMARK, res.error_msg);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_RMK), FALSE);
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), FALSE);
     } else {
-        g_advRmbCache[0] = '\0';
         set_ctrl_utf8(p, IDC_ADV_RMB, "¥ --");
         set_ctrl_utf8(p, IDC_ADV_BREAKDOWN, "");
         set_ctrl_utf8(p, IDC_ADV_REMARK, "填写哈夫币数量与比例后自动生成交易备注");
@@ -1072,7 +1042,6 @@ static void sync_adv_ui(void) {
         EnableWindow(GetDlgItem(p, IDC_ADV_COPY_AMT), FALSE);
     }
 
-    update_toolbar_readout();
     g_syncing = 0;
 }
 
@@ -1109,7 +1078,6 @@ static void sync_history_ui(void) {
     crt_snprintf(cnt, sizeof(cnt), "共 %d 条记录（上限 %d 条 · 双击复制备注）", g_state.history_count, g_state.history_limit);
     set_ctrl_utf8(p, IDC_HIST_COUNT, cnt);
     EnableWindow(GetDlgItem(p, IDC_HIST_CLEAR), g_state.history_count > 0 ? TRUE : FALSE);
-    update_toolbar_readout();
 }
 
 static void sync_lab_ui(void) {
@@ -1120,7 +1088,6 @@ static void sync_lab_ui(void) {
     CheckDlgButton(p, IDC_LAB_SPEC_GOLD, g_state.show_special_gold ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(p, IDC_LAB_GOLD, g_state.show_gold ? BST_CHECKED : BST_UNCHECKED);
     g_syncing = 0;
-    update_toolbar_readout();
 }
 
 static void sync_settings_ui(void) {
@@ -1689,10 +1656,10 @@ static void draw_classic_toolbar(HDC hdc, int width) {
     SelectObject(hdc, penDark);
     MoveToEx(hdc, 6, 6, NULL); LineTo(hdc, 6, barH - 6);
 
-    /* Etched vertical separator between Copy/Reset group and Topmost/About group */
-    MoveToEx(hdc, 244, 6, NULL); LineTo(hdc, 244, barH - 6);
+    /* Etched vertical separator between Copy group and Reset */
+    MoveToEx(hdc, 174, 6, NULL); LineTo(hdc, 174, barH - 6);
     SelectObject(hdc, penLite);
-    MoveToEx(hdc, 245, 6, NULL); LineTo(hdc, 245, barH - 6);
+    MoveToEx(hdc, 175, 6, NULL); LineTo(hdc, 175, barH - 6);
 
     /* Bottom etched groove separating Toolbar from Tab Control */
     SelectObject(hdc, penDark);
@@ -1741,7 +1708,6 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         case WM_CREATE: {
             g_hwndMain = hwnd;
             g_brFace = GetSysColorBrush(COLOR_3DFACE);
-            g_brWindow = GetSysColorBrush(COLOR_WINDOW);
             g_fontUi = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
 
             W_LOGFONT lf;
@@ -1751,17 +1717,12 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             lf.lfHeight = -32;
             g_fontBigRmb = W_CreateFontIndirect(&lf);
 
-            /* Compact UltraISO-Style Classic 3D Toolbar Strip directly below Menu Bar */
-            make_ctrl(hwnd, "BUTTON", "复制金额", WS_TABSTOP, 0, 12, 5, 72, 23, IDC_TB_COPY_AMT);
-            make_ctrl(hwnd, "BUTTON", "复制备注", WS_TABSTOP, 0, 88, 5, 72, 23, IDC_TB_COPY_RMK);
-            make_ctrl(hwnd, "BUTTON", "重置当前页", WS_TABSTOP, 0, 164, 5, 74, 23, IDC_TB_RESET);
-            make_ctrl(hwnd, "BUTTON", "窗口置顶", WS_TABSTOP, 0, 252, 5, 72, 23, IDC_TB_TOPMOST);
-            make_ctrl(hwnd, "BUTTON", "关于", WS_TABSTOP, 0, 328, 5, 48, 23, IDC_TB_ABOUT);
-
-            /* Classic Sunken 3D Live Readout Field on Right of Toolbar */
-            HWND hRead = make_ctrl(hwnd, "STATIC", " 折算金额: 等待输入", SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX,
-                                   WS_EX_STATICEDGE, 434, 6, 220, 21, IDC_TB_READOUT);
-            set_font_recursive(hRead, g_fontBold);
+            /* Compact Classic 3D Toolbar Strip directly below Menu Bar (balanced left/right, no duplicate readout) */
+            make_ctrl(hwnd, "BUTTON", "复制金额", WS_TABSTOP, 0, 12, 5, 76, 23, IDC_TB_COPY_AMT);
+            make_ctrl(hwnd, "BUTTON", "复制备注", WS_TABSTOP, 0, 92, 5, 76, 23, IDC_TB_COPY_RMK);
+            make_ctrl(hwnd, "BUTTON", "重置当前页", WS_TABSTOP, 0, 182, 5, 80, 23, IDC_TB_RESET);
+            make_ctrl(hwnd, "BUTTON", "窗口置顶", WS_TABSTOP, 0, 520, 5, 76, 23, IDC_TB_TOPMOST);
+            make_ctrl(hwnd, "BUTTON", "关于", WS_TABSTOP, 0, 600, 5, 52, 23, IDC_TB_ABOUT);
 
             /* Main Tab Control */
             g_hwndTab = W_CreateWindowEx(0, W_WC_TABCONTROL, T(""), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
@@ -1791,12 +1752,12 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             /* Classic Recessed Status Bar */
             g_hwndStatus = W_CreateWindowEx(0, W_STATUSCLASSNAME, T(""), WS_CHILD | WS_VISIBLE,
                                            0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)IDC_STATUS_BAR, g_hInst, NULL);
-            int parts[2] = {470, -1};
+            int parts[2] = {556, -1};
             W_SendMessage(g_hwndStatus, SB_SETPARTS, 2, (LPARAM)parts);
             TSTR wRight[64];
-            str_to_tstr("本地离线 · x86", wRight, 64);
+            str_to_tstr("V1.0 · x86", wRight, 64);
             W_SendMessage(g_hwndStatus, W_SB_SETTEXT, 1, (LPARAM)wRight);
-            show_status("纯本地离线运行 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注", 0);
+            show_status("就绪 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注", 0);
 
             sync_all_ui();
             select_tab(g_state.start_page);
@@ -1813,16 +1774,6 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             return 0;
         }
 
-        case WM_CTLCOLORSTATIC: {
-            int id = GetDlgCtrlID((HWND)lParam);
-            if (id == IDC_TB_READOUT) {
-                SetBkColor((HDC)wParam, GetSysColor(COLOR_WINDOW));
-                SetTextColor((HDC)wParam, RGB(0, 0, 128));
-                return (LRESULT)g_brWindow;
-            }
-            break;
-        }
-
         case WM_SIZE:
             if (g_hwndStatus) W_SendMessage(g_hwndStatus, WM_SIZE, 0, 0);
             return 0;
@@ -1830,7 +1781,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         case WM_TIMER:
             if (wParam == TIMER_STATUS_ID) {
                 KillTimer(hwnd, TIMER_STATUS_ID);
-                show_status("纯本地离线运行 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注", 0);
+                show_status("就绪 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注", 0);
             }
             return 0;
 

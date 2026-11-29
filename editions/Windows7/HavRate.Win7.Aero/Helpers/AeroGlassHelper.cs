@@ -28,6 +28,59 @@ namespace HavRate.Win7.Aero.Helpers
         [DllImport("dwmapi.dll", PreserveSig = false)]
         private static extern void DwmIsCompositionEnabled(out bool pfEnabled);
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        private static extern IntPtr GetModuleHandle(string lpModuleName);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr LoadImage(IntPtr hinst, IntPtr lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int nIndex);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        private const uint IMAGE_ICON = 1;
+        private const uint LR_DEFAULTCOLOR = 0x0000;
+        private const uint WM_SETICON = 0x0080;
+        private const int SM_CXICON = 11;
+        private const int SM_CYICON = 12;
+        private const int SM_CXSMICON = 49;
+        private const int SM_CYSMICON = 50;
+
+        /// <summary>
+        /// Assigns exact native pixel-crisp small (16x16 DPI-scaled) and big (32x32/48x48 DPI-scaled)
+        /// icons directly from the EXE's Win32 RT_GROUP_ICON (#32512) so Windows 7 Taskbar and Alt-Tab
+        /// never upscale the 16x16 frame.
+        /// </summary>
+        public static void ApplyNativeWindowIcons(Window window)
+        {
+            if (window == null) return;
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(window).Handle;
+                if (hwnd == IntPtr.Zero) return;
+                IntPtr hInst = GetModuleHandle(null);
+                if (hInst == IntPtr.Zero) return;
+
+                IntPtr resId = new IntPtr(32512);
+                IntPtr hBig = LoadImage(hInst, resId, IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+                if (hBig != IntPtr.Zero)
+                {
+                    SendMessage(hwnd, WM_SETICON, new IntPtr(1), hBig);
+                }
+
+                IntPtr hSmall = LoadImage(hInst, resId, IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+                if (hSmall != IntPtr.Zero)
+                {
+                    SendMessage(hwnd, WM_SETICON, IntPtr.Zero, hSmall);
+                }
+            }
+            catch
+            {
+            }
+        }
+
         public static bool IsVistaOrWin7()
         {
             Version v = Environment.OSVersion.Version;

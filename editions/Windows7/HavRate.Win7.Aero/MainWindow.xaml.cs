@@ -13,7 +13,7 @@ namespace HavRate.Win7.Aero
 {
     public partial class MainWindow : Window
     {
-        private const string DefaultStatusHint = "纯本地离线模式 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注";
+        private const string DefaultStatusHint = "就绪 · Ctrl+1~5 切页 · Ctrl+Shift+C 复制金额 · Ctrl+Alt+C 复制备注";
 
         private readonly PureConvertView _pureView = new PureConvertView();
         private readonly AdvancedConvertView _advancedView = new AdvancedConvertView();
@@ -44,10 +44,8 @@ namespace HavRate.Win7.Aero
 
         private void OnSourceInitialized(object sender, EventArgs e)
         {
-            if (AeroGlassHelper.TryExtendTopAeroGlass(this, 38))
-            {
-                AeroGlassHeaderBorder.Background = Brushes.Transparent;
-            }
+            AeroGlassHelper.ApplyNativeWindowIcons(this);
+            StatusRightText.Text = "V1.0 · " + SettingsStorageFactory.GetArchitectureLabel();
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)

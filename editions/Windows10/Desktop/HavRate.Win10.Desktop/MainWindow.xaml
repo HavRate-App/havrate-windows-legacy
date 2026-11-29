@@ -4,7 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="clr-namespace:HavRate.Win10.Desktop.Controls"
     Title="哈夫币折算器"
-    Icon="pack://application:,,,/Assets/AppIcon.ico"
     Width="1040"
     Height="720"
     MinWidth="540"
