@@ -1,0 +1,44 @@
+name: Sync Latest Release Notes
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/release-notes.md'
+      - '.github/workflows/sync-release-notes.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to update (defaults to latest release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  sync-notes:
+    name: Update GitHub Release Notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync .github/release-notes.md to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG}"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view --json tagName -q .tagName)
+          fi
+          VER="${TAG#v}"
+          python3 -c '
+          from pathlib import Path
+          import sys
+          ver = sys.argv[1]
+          src = Path(".github/release-notes.md").read_text(encoding="utf-8")
+          Path("/tmp/rendered-release-notes.md").write_text(src.replace("{{VERSION}}", ver), encoding="utf-8")
+          ' "$VER"
+          gh release edit "$TAG" --notes-file /tmp/rendered-release-notes.md
+          echo "Updated release notes for $TAG!"
