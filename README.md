@@ -24,8 +24,8 @@
 ## 各时代代表性视觉还原
 
 - **Era 1 · Windows 10（[分馆详情](editions/Windows10/README.md)）**：0px 锐利直角、Acrylic 亚克力毛玻璃侧栏、Reveal Highlight 探照灯边框、Segoe MDL2 Assets、UWP `CompactOverlay` 画中画置顶。
-- **Era 2 · Windows Vista / 7（[分馆详情](editions/Windows7/README.md)）**：面向 Win7 原生预装的 `.NET 3.5` WPF 重制，支持真实 `DwmExtendFrameIntoClientArea` Aero 玻璃延伸、双段镜面玻璃高光按钮、`#003399` Main Instruction 皇家蓝主标题、纯矢量 WPF 图标；自带双 CLR `App.config`，在裸装 Win7 与 Win10/11 上都零弹窗启动。
-- **Era 3 · Windows XP（[分馆详情](editions/WindowsXP/README.md)）**：纯 C99 Win32 零运行库单文件 + `ComCtl32 v6` 视觉样式清单，在真实 XP 下由 `uxtheme.dll` 渲染原生 Luna 控件；内置经典 Royal Blue 渐变顶栏（`#0054E3 → #5793F8` + `#F9B119` 暖橙底线）、Explorer 蓝渐变左侧任务窗格（`#7BA2E7 → #6375D6`）、`#ECE9D8` Luna 米灰工作区与暖橙高光按钮。
+- **Era 2 · Windows Vista / 7（[分馆详情](editions/Windows7/README.md)）**：面向 Win7 原生预装的 `.NET 3.5` WPF 重制，采用 Windows 7 资源管理器风格的浅天蓝光泽命令栏、双段镜面玻璃高光按钮、`#003399` Main Instruction 皇家蓝主标题与多尺寸点对点原生图标；自带双 CLR `App.config`，在裸装 Win7 与 Win10/11 上都零弹窗启动。
+- **Era 3 · Windows XP（[分馆详情](editions/WindowsXP/README.md)）**：纯 C99 Win32 零运行库单文件 + `ComCtl32 v6` 视觉样式清单，在真实 XP 下由 `uxtheme.dll` 渲染原生 Luna 控件；内置原生菜单栏与 XP Luna Rebar 工具栏、Explorer 蓝渐变左侧任务窗格（`#7BA2E7 → #6375D6`）、`#ECE9D8` Luna 米灰工作区与暖橙高光按钮。
 - **Era 4 · Windows 95 / 98 / 2000（[分馆详情](editions/Windows9x/README.md)）**：纯 C99 `-nostdlib` 零 CRT（不链接 `msvcrt.dll` / `libgcc`），纯 32 位大整数引擎，同源双构建：
   - `HavRate-Win95-98-Classic-GBK.exe`：100% ANSI (`A`) API + 构建期转码 GBK (CP936)，直跑 1995 年原版中文 Win95 / Win98 / ME；
   - `HavRate-Win2000-Classic-Unicode.exe`：100% Unicode (`W`) API + 自研 UTF-8/UTF-16 转换，直跑 NT 4.0 / Win2000 及所有现代 Windows（无视系统区域设置）。

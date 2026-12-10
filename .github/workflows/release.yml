@@ -1,0 +1,316 @@
+name: Release All Windows Legacy Editions
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: read
+
+jobs:
+  test-core:
+    name: Core Build (Multi-Era TFMs incl. net35) & Parity Tests
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build HavRate.Core (netstandard2.0 / net48 / net452 / net40 / net35)
+        run: dotnet build Core/HavRate.Core/HavRate.Core.csproj -c Release
+
+      - name: Run Core Parity Tests
+        run: dotnet test Core/HavRate.Core.Tests/HavRate.Core.Tests.csproj -c Release --verbosity normal
+
+  build-win10-desktop:
+    name: Build Win10 Desktop Portable (.NET 4.8 WPF)
+    needs: test-core
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build Win10 Desktop (Release)
+        run: dotnet build editions/Windows10/Desktop/HavRate.Win10.Desktop/HavRate.Win10.Desktop.csproj -c Release -o dist/HavRate-Win10-Desktop-Portable
+
+      - name: Strip PDB and List Output
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "dist/HavRate-Win10-Desktop-Portable" -Filter "*.pdb" -Recurse | Remove-Item -Force
+          Get-ChildItem -Path "dist/HavRate-Win10-Desktop-Portable" | Format-Table Name, Length -AutoSize
+
+      - name: Upload Win10 Desktop Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-Win10-Desktop-Portable
+          path: dist/HavRate-Win10-Desktop-Portable
+          if-no-files-found: error
+
+  build-win10-uwp:
+    name: Build Win10 UWP MSIX (${{ matrix.platform }})
+    needs: test-core
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ x64, ARM64, x86 ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore UWP Solution
+        run: msbuild editions/Windows10/UWP/HavRate.Win10.UWP.sln /t:Restore /p:Configuration=Release /p:Platform=${{ matrix.platform }}
+
+      - name: Build UWP Package (${{ matrix.platform }})
+        run: >-
+          msbuild editions/Windows10/UWP/HavRate.Win10.UWP.sln
+          /p:Configuration=Release
+          /p:Platform=${{ matrix.platform }}
+          /p:GenerateAppxPackageOnBuild=true
+          /p:AppxBundle=Never
+          /p:UapAppxPackageBuildMode=SideloadOnly
+          /p:AppxPackageSigningEnabled=false
+          /p:AppxPackageDir="${{ github.workspace }}\dist\uwp-${{ matrix.platform }}\"
+          /m
+
+      - name: Clean Symbols and List Packages
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "dist/uwp-${{ matrix.platform }}" -Include "*.pdb","*.appxsym" -Recurse | Remove-Item -Force
+          Get-ChildItem -Path "dist/uwp-${{ matrix.platform }}" -Recurse -File | Format-Table FullName, Length -AutoSize
+
+      - name: Upload UWP Artifact (${{ matrix.platform }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-Win10-UWP-${{ matrix.platform }}
+          path: dist/uwp-${{ matrix.platform }}
+          if-no-files-found: error
+
+  build-win7-aero:
+    name: Build Win7 Aero Portable (WPF .NET 3.5 + Smoke Test)
+    needs: test-core
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore Win7 Aero & Core
+        run: msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Restore /p:Configuration=Release /p:Platform=AnyCPU
+
+      - name: Build Win7 Aero (Release)
+        run: msbuild editions/Windows7/HavRate.Win7.Aero/HavRate.Win7.Aero.csproj /t:Build /p:Configuration=Release /p:Platform=AnyCPU /nologo
+
+      - name: Package & Live Startup Smoke Test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist/HavRate-Win7-Aero-Portable" | Out-Null
+          Copy-Item -Path "editions/Windows7/HavRate.Win7.Aero/bin/Release/net35/*" -Destination "dist/HavRate-Win7-Aero-Portable" -Recurse -Force
+          Get-ChildItem -Path "dist/HavRate-Win7-Aero-Portable" -Include "*.pdb","*.xml" -Recurse | Remove-Item -Force
+          foreach ($req in @("HavRate.Win7.Aero.exe", "HavRate.Win7.Aero.exe.config", "HavRate.Core.dll")) {
+            if (-not (Test-Path "dist/HavRate-Win7-Aero-Portable/$req")) {
+              throw "Missing required Win7 Aero output file: $req"
+            }
+          }
+          $exe = Resolve-Path "dist/HavRate-Win7-Aero-Portable/HavRate.Win7.Aero.exe"
+          $errFile = Join-Path (Split-Path $exe) "smoke-error.txt"
+          if (Test-Path $errFile) { Remove-Item $errFile -Force }
+          $proc = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -PassThru
+          if (-not $proc.WaitForExit(15000)) {
+            $proc.Kill()
+            throw "HavRate.Win7.Aero.exe --smoke-test timed out after 15s"
+          }
+          if (Test-Path $errFile) {
+            $details = Get-Content $errFile -Raw
+            Write-Host "::error::Win7 Aero runtime smoke test failed: $details"
+            Remove-Item $errFile -Force
+            exit 1
+          }
+          if ($proc.ExitCode -ne 0) {
+            Write-Host "::error::HavRate.Win7.Aero.exe exited with code $($proc.ExitCode)"
+            exit $proc.ExitCode
+          }
+          Write-Host "PASS: HavRate.Win7.Aero.exe launched and loaded all 5 views with ExitCode=0!"
+
+      - name: Upload Win7 Aero Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-Win7-Aero-Portable
+          path: dist/HavRate-Win7-Aero-Portable
+          if-no-files-found: error
+
+  build-winxp-luna:
+    name: Build WinXP Luna Single EXE (Pure C Win32 + PE Audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 (32-bit i686)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 binutils-mingw-w64-i686 mingw-w64-i686-dev
+
+      - name: Run NativeC Core Tests & Cross-Compile
+        working-directory: editions/WindowsXP
+        run: |
+          make test
+          make
+
+      - name: Audit PE Header & Bare-WinXP RTM Import Whitelist
+        run: python3 scripts/verify_pe_compat.py --target winxp editions/WindowsXP/dist/HavRate-WinXP-Luna.exe
+
+      - name: Upload WinXP Luna Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-WinXP-Luna-SingleExe
+          path: editions/WindowsXP/dist/HavRate-WinXP-Luna.exe
+          if-no-files-found: error
+
+  build-win9x-classic:
+    name: Build Win95/98 (GBK) & Win2000 (Unicode) Classic Single EXEs (PE Audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 (32-bit i686)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 binutils-mingw-w64-i686 mingw-w64-i686-dev
+
+      - name: Run NativeC Core Tests & Cross-Compile Dual EXEs
+        working-directory: editions/Windows9x
+        run: |
+          make test
+          make all
+
+      - name: Audit PE Headers & Bare-OS Import Whitelists (Win95 & Win2000)
+        run: |
+          python3 scripts/verify_pe_compat.py --target win95 editions/Windows9x/dist/HavRate-Win95-98-Classic-GBK.exe
+          python3 scripts/verify_pe_compat.py --target win2000 editions/Windows9x/dist/HavRate-Win2000-Classic-Unicode.exe
+
+      - name: Upload Win9x Classic Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HavRate-Win9x-Classic-SingleExe
+          path: |
+            editions/Windows9x/dist/HavRate-Win95-98-Classic-GBK.exe
+            editions/Windows9x/dist/HavRate-Win2000-Classic-Unicode.exe
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - build-win10-desktop
+      - build-win10-uwp
+      - build-win7-aero
+      - build-winxp-luna
+      - build-win9x-classic
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Package All Era Assets, Compute SHA256SUMS & Publish Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          $tag = $env:TAG_NAME
+          $ver = $tag.TrimStart('v')
+          New-Item -ItemType Directory -Force -Path release-out | Out-Null
+
+          $assets = @()
+
+          # 1. Windows 10 Desktop Portable (.zip)
+          $win10Zip = "release-out/HavRate-$ver-Win10-Desktop-Portable.zip"
+          Compress-Archive -Path "release-artifacts/HavRate-Win10-Desktop-Portable/*" -DestinationPath $win10Zip -CompressionLevel Optimal -Force
+          $assets += $win10Zip
+
+          # 2. Windows 10 UWP Packages (x64 / ARM64 / x86)
+          foreach ($arch in @("x64", "ARM64", "x86")) {
+            $pkg = Get-ChildItem "release-artifacts/HavRate-Win10-UWP-$arch" -Recurse -File |
+              Where-Object { $_.Extension -in @(".msix", ".appx") } |
+              Select-Object -First 1
+            if (-not $pkg) {
+              throw "Could not find UWP .msix/.appx package for $arch"
+            }
+            $dst = "release-out/HavRate-$ver-Win10-UWP-$arch-unsigned$($pkg.Extension)"
+            Copy-Item $pkg.FullName $dst -Force
+            $assets += $dst
+          }
+
+          # 3. Windows 7 Aero Portable (.zip)
+          $win7Zip = "release-out/HavRate-$ver-Win7-Aero-Portable.zip"
+          Compress-Archive -Path "release-artifacts/HavRate-Win7-Aero-Portable/*" -DestinationPath $win7Zip -CompressionLevel Optimal -Force
+          $assets += $win7Zip
+
+          # 4. Windows XP Luna Single EXE
+          $xpExe = "release-out/HavRate-$ver-WinXP-Luna-x86.exe"
+          Copy-Item "release-artifacts/HavRate-WinXP-Luna-SingleExe/HavRate-WinXP-Luna.exe" $xpExe -Force
+          $assets += $xpExe
+
+          # 5. Windows 95/98 (GBK) & Windows 2000 (Unicode) Classic Single EXEs
+          $w95Exe = "release-out/HavRate-$ver-Win95-98-Classic-GBK-x86.exe"
+          $w2kExe = "release-out/HavRate-$ver-Win2000-Classic-Unicode-x86.exe"
+          Copy-Item "release-artifacts/HavRate-Win9x-Classic-SingleExe/HavRate-Win95-98-Classic-GBK.exe" $w95Exe -Force
+          Copy-Item "release-artifacts/HavRate-Win9x-Classic-SingleExe/HavRate-Win2000-Classic-Unicode.exe" $w2kExe -Force
+          $assets += $w95Exe
+          $assets += $w2kExe
+
+          # 6. SHA256SUMS.txt
+          $shaLines = @()
+          foreach ($f in $assets) {
+            $item = Get-Item $f
+            $hash = (Get-FileHash -Path $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $shaLines += "$hash  $($item.Name)"
+          }
+          $shaPath = "release-out/SHA256SUMS.txt"
+          [System.IO.File]::WriteAllText($shaPath, ($shaLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+          $assets += $shaPath
+
+          # Render release notes
+          $notesTemplate = Get-Content ".github/release-notes.md" -Raw -Encoding UTF8
+          $notes = $notesTemplate.Replace("{{VERSION}}", $ver)
+          $notesPath = "release-out/release-notes.md"
+          [System.IO.File]::WriteAllText($notesPath, $notes, [System.Text.UTF8Encoding]::new($false))
+
+          Get-ChildItem "release-out" | Format-Table Name, Length -AutoSize
+
+          # Create or update release cleanly
+          $exists = $false
+          try {
+            gh release view $tag | Out-Null
+            if ($LASTEXITCODE -eq 0) { $exists = $true }
+          } catch {
+            $exists = $false
+          }
+
+          if ($exists) {
+            gh release upload $tag @assets --clobber
+            gh release edit $tag --title $tag --notes-file $notesPath
+          } else {
+            gh release create $tag @assets --title $tag --notes-file $notesPath
+          }
